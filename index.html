@@ -240,7 +240,7 @@ details summary { cursor: pointer; color: var(--muted); }
       <button class="grow" id="btnEditStory">Editar</button>
       <button class="grow danger" id="btnDelStory">Borrar</button>
     </div>
-    <p class="hint"><b>Completa:</b> se transmite desde el celular; deja esta página abierta (la pantalla del celular no se apagará sola). <b>Versión corta:</b> guarda 8 escenas de la historia en la pantalla y siguen pasando aunque cierres la página o te alejes.</p>
+    <p class="hint"><b>Completa:</b> se transmite desde el celular; deja esta página abierta (la pantalla del celular no se apagará sola). <b>Versión corta:</b> guarda en la pantalla 10 cuadros con movimiento (8 segundos por vuelta) que siguen pasando aunque cierres la página o te alejes.</p>
   </div>
   <h2>Aventura</h2>
   <div class="story-list" id="listAdv"></div>
@@ -350,7 +350,7 @@ details summary { cursor: pointer; color: var(--muted); }
       <button class="grow" id="btnLiveImg">En vivo</button>
       <button class="grow" id="btnSaveImg">Guardar en galería</button>
     </div>
-    <p class="hint">Un GIF se envía como animación de hasta 8 cuadros (el límite de la pantalla). "En vivo" reproduce todos los cuadros mientras la página siga abierta.</p>
+    <p class="hint">Un GIF se guarda en la pantalla como animación de hasta 10 cuadros (el límite de la pantalla) y sigue aunque cierres la página. "En vivo" reproduce todos los cuadros mientras la página siga abierta.</p>
   </div>
 </section>
 
@@ -581,19 +581,21 @@ async function seqStatic(px, save) {
 const msToSpeed = ms => Math.max(1, Math.min(127, Math.round(60 - 30 * Math.log2(Math.max(50, ms) / 1000))));
 const speedToMs = v => Math.round(1000 * Math.pow(2, (60 - v) / 30));
 // Animations are always saved to the device, so they keep playing with the page closed.
+// The device holds up to 10 frames (tested: sending 16 kept the last 10). `F1/F2 <count>` = number of frames.
+const MAX_SLOTS = 10;
 async function seqSlideshow(frames, speed = 60) {
-  const d = Math.max(5, +S.delay / 4);
+  const d = Math.max(5, +S.delay / 4), count = frames.length;
   await w([0x00, 0x15]); await sleep(500); await w([0x00, 0x11, 0xF1]); await sleep(50);
   await w([0x00, 0x12]); await sleep(500);
-  for (let i = 0; i < 8; i++) {
-    const idx = i + 1, px = frames[i % frames.length];
-    await w([0x02, 0xF1, 0x08]); await sleep(d);
+  for (let i = 0; i < count; i++) {
+    const idx = i + 1, px = frames[i];
+    await w([0x02, 0xF1, count]); await sleep(d);
     for (let k = 1; k <= 8; k++) {
       const m = new Uint8Array(99); m[0] = 0x02; m[1] = idx; m[2] = k; m.set(px.subarray((k - 1) * 96, k * 96), 3);
       await w(m); await sleep(d);
     }
-    if (idx === 8) { await w([0x02, 0x07, speed]); await sleep(d); }
-    await w([0x02, 0xF2, 0x08]); await sleep(d);
+    if (idx === count) { await w([0x02, 0x07, speed]); await sleep(d); }
+    await w([0x02, 0xF2, count]); await sleep(d);
     await sleep(50);
   }
   await w([0x00, 0x11, 0xF2]); await sleep(50);
@@ -608,9 +610,10 @@ async function sendRGBA(rgba, save = false) {
 // dur = ms per frame of the source animation; slotMs = how long each of the 8 device slots should show
 async function sendFrames(frames, save, dur = 100, slotMsOverride = 0) {
   if (frames.length === 1) return sendRGBA(frames[0], save);
-  const n = frames.length, c = Math.min(n, 8), pick = [];
-  for (let i = 0; i < c; i++) pick.push(frames[Math.floor(i * n / c)]);
-  let slotMs = slotMsOverride || (n <= 8 ? dur : dur * n / 8);
+  const n = frames.length, pick = [];
+  if (n <= MAX_SLOTS) { const reps = Math.floor(MAX_SLOTS / n); for (let r = 0; r < reps; r++) pick.push(...frames); }
+  else for (let i = 0; i < MAX_SLOTS; i++) pick.push(frames[Math.floor(i * n / MAX_SLOTS)]);
+  let slotMs = slotMsOverride || (n <= MAX_SLOTS ? dur : dur * n / MAX_SLOTS);
   if (!slotMsOverride && S.animSpeed !== 'auto') slotMs = +S.animSpeed;
   const speed = msToSpeed(slotMs);
   showPreview(pick[0]);
@@ -1323,7 +1326,20 @@ function finalize(st) {
 }
 const slug = s => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-');
 const STORY_BY_ID = {};
-for (const st of STORIES) { st.id = 's-' + slug(st.name); finalize(st); STORY_BY_ID[st.id] = st; }
+// Stories are icons and animations only: words don't read well on 16x16, so text scenes are dropped.
+const ICON_ONLY_EXTRA = {
+  amor: [{ anim: 'Coquí cantando', ms: 2000 }, { anim: 'Latido', ms: 2000 }],
+  lares: [{ anim: 'Mapa brillando', ms: 2000 }, { anim: 'Corazón boricua', ms: 2000 }],
+  prq: [{ anim: 'Coquí cantando', ms: 2000 }, { icon: 'Flor de maga', ms: 1500 }],
+  madres: [{ anim: 'Corazón boricua', ms: 2000 }, { icon: 'Reinita', ms: 1500 }],
+  cafe: [{ anim: 'Bohío humeante', ms: 2000 }]
+};
+for (const st of STORIES) {
+  st.scenes = st.scenes.filter(sc => !sc.text);
+  if (ICON_ONLY_EXTRA[st.key]) st.scenes.push(...ICON_ONLY_EXTRA[st.key]);
+  if (st.cat === 'theme' && !st.key) st.scenes = st.scenes.map(sc => ({ ...sc, ms: Math.round(sc.ms * 1.4) }));
+  st.id = 's-' + slug(st.name); finalize(st); STORY_BY_ID[st.id] = st;
+}
 const fmtDur = ms => { const s = Math.round(ms / 1000); return s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${s % 60} s`; };
 function seasonalKey(d = new Date()) {
   const m = d.getMonth() + 1, day = d.getDate();
@@ -1450,11 +1466,18 @@ function selectStory(st) {
 }
 $('btnSaveStory').onclick = guard(async () => {
   stopLive();
-  const st = curStory, visual = st.scenes.filter(s => !s.text), pool = visual.length >= 4 ? visual : st.scenes;
-  const c = Math.min(8, pool.length);
-  const frames = Array.from({ length: c }, (_, i) => { const sc = pool[Math.floor(i * pool.length / c)]; return new Uint8ClampedArray(storyFrame(st, sc.start + Math.min(sc.ms / 2, 1500))); });
-  await sendFrames(frames.length > 1 ? frames : [frames[0], frames[0]], false, 0, S.animSpeed === 'auto' ? 1500 : +S.animSpeed);
-  toast('Guardada en la pantalla: sigue aunque cierres la página');
+  // 10 frames x 0.8 s = 8 s: 5 key moments, 2 consecutive frames each so the motion shows.
+  const st = curStory, pool = st.scenes.filter(s => !s.text);
+  const k = Math.min(5, pool.length), frames = [];
+  for (let i = 0; i < k; i++) {
+    const sc = pool[Math.floor(i * pool.length / k)], it = sc.item ? ITEM_BY_ID[sc.item] : NAME_MAP[sc.anim || sc.icon];
+    const step = sc.proc ? 600 : it && it.frames.length > 1 ? it.dur * Math.max(1, Math.floor(it.frames.length / 2)) : 0;
+    const t0 = sc.start + Math.min(sc.ms * .3, 1200);
+    for (const t of [t0, t0 + step]) frames.push(new Uint8ClampedArray(storyFrame(st, Math.min(sc.start + sc.ms - 1, t))));
+  }
+  while (frames.length < MAX_SLOTS) frames.push(...frames.slice(0, MAX_SLOTS - frames.length));
+  await sendFrames(frames, false, 0, 800);
+  toast('Guardada en la pantalla (8 s): sigue aunque cierres la página');
 });
 $('btnEditStory').onclick = () => {
   const def = CUSTOM.find(d => d.id === curStory.id); if (!def) return;
@@ -1749,7 +1772,7 @@ function reconvert() {
     const fr = $('frames'); fr.textContent = '';
     if (frames.length > 1) frames.slice(0, 40).forEach(f => { const c = mk(); putPix(c, f); fr.appendChild(c); });
     const n = frames.length;
-    $('frameInfo').textContent = n > 1 ? `GIF con ${n} cuadros. "Enviar" usa ${Math.min(n, 8)}${n > 8 ? ' repartidos' : ''}; "En vivo" usa todos.` : `Lista: ${media.name}`;
+    $('frameInfo').textContent = n > 1 ? `GIF con ${n} cuadros. "Enviar" usa ${Math.min(n, 10)}${n > 10 ? ' repartidos' : ''}; "En vivo" usa todos.` : `Lista: ${media.name}`;
     $('btnLiveImg').disabled = n < 2;
   });
 }
