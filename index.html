@@ -234,12 +234,13 @@ details summary { cursor: pointer; color: var(--muted); }
       <div class="sel-meta" id="storyMeta"></div>
     </div>
     <label class="check"><input type="checkbox" id="storyLoop"> Repetir en la pantalla</label>
-    <button class="primary" id="btnPlayStory" style="width:100%">Reproducir en la pantalla</button>
+    <button class="primary" id="btnPlayStory" style="width:100%">Reproducir completa (en vivo)</button>
+    <button id="btnSaveStory" style="width:100%">Guardar versión corta en la pantalla</button>
     <div class="row" id="storyMineRow" hidden style="width:100%">
       <button class="grow" id="btnEditStory">Editar</button>
       <button class="grow danger" id="btnDelStory">Borrar</button>
     </div>
-    <p class="hint">La historia se transmite en vivo, así que mantén la página abierta mientras se ve. Para que se vea más fluida, baja la "Pausa entre paquetes" en Ajustes.</p>
+    <p class="hint"><b>Completa:</b> se transmite desde el celular; deja esta página abierta (la pantalla del celular no se apagará sola). <b>Versión corta:</b> guarda 8 escenas de la historia en la pantalla y siguen pasando aunque cierres la página o te alejes.</p>
   </div>
   <h2>Aventura</h2>
   <div class="story-list" id="listAdv"></div>
@@ -417,6 +418,16 @@ details summary { cursor: pointer; color: var(--muted); }
       <input type="range" id="delay" min="3" max="80" value="20">
     </label>
     <p class="hint">Más baja = más rápido. Si la imagen llega incompleta o con basura, súbela.</p>
+    <label class="field">Velocidad de animaciones guardadas en la pantalla
+      <select id="animSpeed">
+        <option value="auto">Automática (la velocidad de cada diseño)</option>
+        <option value="2000">Muy lenta · 2 s por cuadro</option>
+        <option value="1000">Lenta · 1 s por cuadro</option>
+        <option value="500">Normal · ½ s por cuadro</option>
+        <option value="300">Rápida · 0.3 s por cuadro</option>
+        <option value="150">Muy rápida</option>
+      </select>
+    </label>
     <div class="row">
       <button class="grow" id="btnOn">Encender</button>
       <button class="grow" id="btnOff">Apagar</button>
@@ -456,7 +467,7 @@ const hexToRgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
 const clamp = v => v < 0 ? 0 : v > 255 ? 255 : v;
 
 /* ================= settings / log / toast ================= */
-const S = { bright: 100, gamma: true, rotate: 0, mirror: false, delay: 20 };
+const S = { bright: 100, gamma: true, rotate: 0, mirror: false, delay: 20, animSpeed: 'auto' };
 try { Object.assign(S, JSON.parse(localStorage.getItem('mxc-settings') || '{}')); } catch {}
 const saveS = () => { try { localStorage.setItem('mxc-settings', JSON.stringify(S)); } catch {} };
 const logEl = $('log');
@@ -565,9 +576,14 @@ async function seqStatic(px, save) {
   await w([0x0F, 0xF2, 0x08]); await sleep(d);
   if (save) { await w([0x00, 0x11, 0xF2]); await sleep(d); }
 }
-async function seqSlideshow(frames, save) {
+// Speed byte (sent as `02 07 XX` after the last slot) — found by testing on the device:
+// 60 ≈ 1 s per frame, 90 ≈ 0.5 s, 120 ≈ very fast; >127 wraps to very slow. Each +30 halves the frame time.
+const msToSpeed = ms => Math.max(1, Math.min(127, Math.round(60 - 30 * Math.log2(Math.max(50, ms) / 1000))));
+const speedToMs = v => Math.round(1000 * Math.pow(2, (60 - v) / 30));
+// Animations are always saved to the device, so they keep playing with the page closed.
+async function seqSlideshow(frames, speed = 60) {
   const d = Math.max(5, +S.delay / 4);
-  if (save) { await w([0x00, 0x15]); await sleep(500); await w([0x00, 0x11, 0xF1]); await sleep(50); }
+  await w([0x00, 0x15]); await sleep(500); await w([0x00, 0x11, 0xF1]); await sleep(50);
   await w([0x00, 0x12]); await sleep(500);
   for (let i = 0; i < 8; i++) {
     const idx = i + 1, px = frames[i % frames.length];
@@ -576,11 +592,11 @@ async function seqSlideshow(frames, save) {
       const m = new Uint8Array(99); m[0] = 0x02; m[1] = idx; m[2] = k; m.set(px.subarray((k - 1) * 96, k * 96), 3);
       await w(m); await sleep(d);
     }
-    if (idx === 8 && save) { await w([0x02, 0x07, 0x3C]); await sleep(d); }
+    if (idx === 8) { await w([0x02, 0x07, speed]); await sleep(d); }
     await w([0x02, 0xF2, 0x08]); await sleep(d);
     await sleep(50);
   }
-  if (save) { await w([0x00, 0x11, 0xF2]); await sleep(50); }
+  await w([0x00, 0x11, 0xF2]); await sleep(50);
   await w([0x00, 0x12]); await sleep(50);
 }
 async function sendRGBA(rgba, save = false) {
@@ -589,21 +605,33 @@ async function sendRGBA(rgba, save = false) {
   await job(() => seqStatic(toDevice(rgba), save));
   setStatus(`Enviado en ${Math.round(performance.now() - t0)} ms`, 'on');
 }
-async function sendFrames(frames, save) {
+// dur = ms per frame of the source animation; slotMs = how long each of the 8 device slots should show
+async function sendFrames(frames, save, dur = 100, slotMsOverride = 0) {
   if (frames.length === 1) return sendRGBA(frames[0], save);
   const n = frames.length, c = Math.min(n, 8), pick = [];
   for (let i = 0; i < c; i++) pick.push(frames[Math.floor(i * n / c)]);
+  let slotMs = slotMsOverride || (n <= 8 ? dur : dur * n / 8);
+  if (!slotMsOverride && S.animSpeed !== 'auto') slotMs = +S.animSpeed;
+  const speed = msToSpeed(slotMs);
   showPreview(pick[0]);
-  setStatus('Enviando animación…', 'on');
+  setStatus('Guardando animación en la pantalla…', 'on');
   const t0 = performance.now();
-  await job(() => seqSlideshow(pick.map(toDevice), save));
-  setStatus(`Animación enviada en ${((performance.now() - t0) / 1000).toFixed(1)} s`, 'on');
+  await job(() => seqSlideshow(pick.map(toDevice), speed));
+  setStatus(`Animación guardada (${(speedToMs(speed) / 1000).toFixed(2)} s por cuadro) en ${((performance.now() - t0) / 1000).toFixed(1)} s`, 'on');
 }
 
 /* ================= live streaming ================= */
-let liveToken = 0, liveBtn = null;
+let liveToken = 0, liveBtn = null, wakeLock = null;
+async function keepAwake(on) {
+  try {
+    if (on && 'wakeLock' in navigator && !wakeLock) { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', () => { wakeLock = null; }); }
+    else if (!on && wakeLock) { await wakeLock.release(); wakeLock = null; }
+  } catch {}
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && liveBtn) keepAwake(true); });
 function stopLive() {
   liveToken++;
+  keepAwake(false);
   if (liveBtn) { liveBtn.classList.remove('live-on'); liveBtn.textContent = liveBtn.dataset.label; liveBtn = null; }
 }
 async function startLive(btn, nextFrame) {
@@ -613,6 +641,7 @@ async function startLive(btn, nextFrame) {
   const my = ++liveToken; liveBtn = btn;
   btn.dataset.label = btn.dataset.label || btn.textContent;
   btn.classList.add('live-on'); btn.textContent = 'Detener';
+  keepAwake(true);
   const tStart = performance.now();
   try {
     while (my === liveToken && chr) {
@@ -1419,6 +1448,14 @@ function selectStory(st) {
   $('btnDelStory').textContent = 'Borrar';
   markStory();
 }
+$('btnSaveStory').onclick = guard(async () => {
+  stopLive();
+  const st = curStory, visual = st.scenes.filter(s => !s.text), pool = visual.length >= 4 ? visual : st.scenes;
+  const c = Math.min(8, pool.length);
+  const frames = Array.from({ length: c }, (_, i) => { const sc = pool[Math.floor(i * pool.length / c)]; return new Uint8ClampedArray(storyFrame(st, sc.start + Math.min(sc.ms / 2, 1500))); });
+  await sendFrames(frames.length > 1 ? frames : [frames[0], frames[0]], false, 0, S.animSpeed === 'auto' ? 1500 : +S.animSpeed);
+  toast('Guardada en la pantalla: sigue aunque cierres la página');
+});
 $('btnEditStory').onclick = () => {
   const def = CUSTOM.find(d => d.id === curStory.id); if (!def) return;
   BUILD.id = def.id; BUILD.rows = JSON.parse(JSON.stringify(def.rows)); $('bName').value = def.name;
@@ -1562,7 +1599,7 @@ function select(it) {
   drawLED($('selLed'), it.frames[0]);
   markSelected();
 }
-$('btnSendSel').onclick = guard(async () => { stopLive(); await sendFrames(selected.frames, $('saveGal').checked); });
+$('btnSendSel').onclick = guard(async () => { stopLive(); await sendFrames(selected.frames, $('saveGal').checked, selected.dur); });
 $('btnLiveSel').onclick = () => liveFrames($('btnLiveSel'), selected.frames, selected.dur);
 $('btnEditSel').onclick = () => { loadIntoDraw(selected.frames[0]); openTab('draw'); };
 $('btnDelSel').onclick = () => {
@@ -1757,7 +1794,7 @@ for (const [id, key] of [['optSat', 'sat'], ['optCon', 'con']]) {
   const upd = () => { O[key] = +$(id).value; $(id + 'V').textContent = $(id).value + '%'; };
   $(id).addEventListener('input', () => { upd(); reconvert(); }); upd();
 }
-$('btnSendImg').onclick = guard(async () => { stopLive(); if (convItem) await sendFrames(convItem.frames, $('saveImg').checked); });
+$('btnSendImg').onclick = guard(async () => { stopLive(); if (convItem) await sendFrames(convItem.frames, $('saveImg').checked, convItem.dur); });
 $('btnLiveImg').onclick = () => convItem && liveFrames($('btnLiveImg'), convItem.frames, convItem.dur);
 $('btnSaveImg').onclick = () => convItem && addMine(convItem.name, convItem.frames, convItem.dur);
 
@@ -1884,6 +1921,7 @@ bindRange('delay', 'delay', v => v + ' ms');
 $('gamma').checked = S.gamma; $('gamma').onchange = e => { S.gamma = e.target.checked; saveS(); };
 $('mirror').checked = S.mirror; $('mirror').onchange = e => { S.mirror = e.target.checked; saveS(); };
 $('rotate').value = S.rotate; $('rotate').onchange = e => { S.rotate = +e.target.value; saveS(); };
+$('animSpeed').value = S.animSpeed; $('animSpeed').onchange = e => { S.animSpeed = e.target.value; saveS(); };
 $('btnOn').onclick = guard(async () => { await job(() => w([0xFF, 0x01])); powered = true; $('btnPower').textContent = 'Apagar'; });
 $('btnOff').onclick = guard(async () => { stopLive(); await job(() => w([0xFF, 0x00])); powered = false; $('btnPower').textContent = 'Encender'; });
 $('btnPower').onclick = () => (powered ? $('btnOff') : $('btnOn')).click();
