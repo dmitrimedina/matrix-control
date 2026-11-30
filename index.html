@@ -1,0 +1,732 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0d0f12">
+<title>Matrix Control</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Silkscreen&family=Inter:wght@400;500;600&display=swap">
+<style>
+/* Layout: one-column control surface — sticky header with live LED preview, tabbed panels below. Single dark "LED panel" look. */
+:root {
+  --bg: #0d0f12;
+  --panel: #161a20;
+  --line: #262c35;
+  --fg: #e8ecf1;
+  --muted: #8a94a3;
+  --accent: #ffb238;
+  --accent-ink: #1d1404;
+  --ok: #4fd18b;
+  --bad: #ff6b6b;
+  --font-display: "Silkscreen", ui-monospace, monospace;
+  --font-body: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  background: var(--bg); color: var(--fg);
+  font: 15px/1.45 var(--font-body);
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px));
+  max-width: 640px; margin-inline: auto;
+}
+button, input, select { font: inherit; color: inherit; }
+button {
+  background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+  padding: 10px 14px; cursor: pointer; min-height: 44px;
+}
+button:hover { border-color: var(--muted); }
+button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
+button.danger { color: var(--bad); }
+button:disabled { opacity: .45; cursor: not-allowed; }
+[hidden] { display: none !important; }
+
+header {
+  position: sticky; top: 0; z-index: 5;
+  background: var(--bg);
+  padding-top: calc(12px + env(safe-area-inset-top, 0px)); padding-bottom: 12px;
+  display: grid; grid-template-columns: auto 1fr; gap: 14px; align-items: center;
+  border-bottom: 1px solid var(--line);
+}
+#preview { width: 96px; height: 96px; border-radius: 8px; background: #050607; image-rendering: pixelated; }
+.head-main { display: grid; gap: 8px; min-width: 0; }
+h1 { font: 400 18px/1 var(--font-display); margin: 0; letter-spacing: .02em; }
+.status { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; }
+.dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); flex: none; }
+.status.on .dot { background: var(--ok); box-shadow: 0 0 8px var(--ok); }
+.status.err .dot { background: var(--bad); }
+.head-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+
+.banner { margin-top: 14px; padding: 12px 14px; border: 1px solid var(--bad); border-radius: 10px; color: var(--fg); background: color-mix(in srgb, var(--bad) 10%, transparent); }
+
+nav { display: flex; gap: 6px; margin: 16px 0 12px; overflow-x: auto; }
+nav button { flex: 1; min-width: 80px; font-size: 14px; }
+nav button[aria-selected="true"] { background: var(--fg); color: var(--bg); border-color: var(--fg); font-weight: 600; }
+
+section.panel { display: grid; gap: 14px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 14px; display: grid; gap: 12px; }
+.row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.row > * { min-width: 0; }
+.grow { flex: 1; }
+label.field { display: grid; gap: 6px; font-size: 13px; color: var(--muted); }
+label.check { display: flex; gap: 8px; align-items: center; font-size: 14px; }
+input[type="text"], select {
+  background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; min-height: 44px; width: 100%;
+}
+input[type="color"] { width: 48px; height: 44px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); padding: 4px; }
+input[type="range"] { width: 100%; accent-color: var(--accent); }
+input[type="checkbox"] { width: 20px; height: 20px; accent-color: var(--accent); }
+.hint { color: var(--muted); font-size: 13px; margin: 0; }
+.label-k { font: 400 11px/1 var(--font-display); letter-spacing: .08em; color: var(--muted); text-transform: uppercase; }
+
+.drop {
+  border: 1.5px dashed var(--line); border-radius: 12px; padding: 18px; text-align: center; color: var(--muted); cursor: pointer;
+}
+.drop:hover { border-color: var(--accent); color: var(--fg); }
+.frames { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; }
+.frames canvas { width: 48px; height: 48px; image-rendering: pixelated; border-radius: 6px; flex: none; background: #050607; }
+
+#grid { width: 100%; max-width: 420px; aspect-ratio: 1; touch-action: none; border-radius: 10px; background: #050607; display: block; margin-inline: auto; }
+.swatches { display: flex; gap: 6px; flex-wrap: wrap; }
+.swatches button { width: 34px; height: 34px; min-height: 34px; padding: 0; border-radius: 50%; border: 2px solid var(--line); }
+.swatches button[aria-pressed="true"] { border-color: var(--fg); }
+.seg { display: flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.seg button { border: 0; border-radius: 0; flex: 1; background: transparent; }
+.seg button[aria-pressed="true"] { background: var(--line); font-weight: 600; }
+
+.val { font-variant-numeric: tabular-nums; color: var(--fg); }
+#log { font: 12px/1.5 var(--font-mono); color: var(--muted); background: var(--bg); border-radius: 8px; padding: 10px; max-height: 220px; overflow: auto; white-space: pre-wrap; word-break: break-all; margin: 0; }
+details summary { cursor: pointer; color: var(--muted); }
+.live-on { background: var(--bad) !important; color: #fff !important; border-color: var(--bad) !important; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+
+<header>
+  <canvas id="preview" width="16" height="16" aria-label="Vista previa de la pantalla"></canvas>
+  <div class="head-main">
+    <h1>Matrix Control</h1>
+    <div class="status" id="status"><span class="dot"></span><span id="statusText">Sin conectar</span></div>
+    <div class="head-actions">
+      <button class="primary" id="btnConnect">Conectar</button>
+      <button id="btnPower" disabled>Apagar</button>
+    </div>
+  </div>
+</header>
+
+<div class="banner" id="noBt" hidden>
+  Este navegador no tiene Web Bluetooth. Abre esta página en <b>Chrome para Android</b> (o Chrome/Edge en la PC), desde una dirección <b>https://</b>. En iPhone no funciona.
+</div>
+
+<nav role="tablist">
+  <button role="tab" data-tab="img" aria-selected="true">Imagen</button>
+  <button role="tab" data-tab="draw" aria-selected="false">Dibujar</button>
+  <button role="tab" data-tab="text" aria-selected="false">Texto</button>
+  <button role="tab" data-tab="set" aria-selected="false">Ajustes</button>
+</nav>
+
+<!-- IMAGE / GIF -->
+<section class="panel" id="tab-img">
+  <div class="card">
+    <label class="drop" for="file" id="drop">Toca para elegir una imagen o GIF<br><span class="hint">PNG, JPG, GIF animado, WebP</span></label>
+    <input type="file" id="file" accept="image/*" hidden>
+    <div class="row">
+      <span class="label-k">Ajuste</span>
+      <div class="seg grow" id="fitSeg">
+        <button data-fit="cover" aria-pressed="true">Llenar</button>
+        <button data-fit="contain" aria-pressed="false">Completa</button>
+        <button data-fit="stretch" aria-pressed="false">Estirar</button>
+      </div>
+    </div>
+    <div id="frameInfo" class="hint">Ejemplo cargado: degradado. Elige tu propia imagen arriba.</div>
+    <div class="frames" id="frames"></div>
+    <label class="check"><input type="checkbox" id="saveImg"> Guardar en la pantalla (queda aunque desconectes)</label>
+    <div class="row">
+      <button class="primary grow" id="btnSendImg">Enviar</button>
+      <button class="grow" id="btnLiveImg">Reproducir en vivo</button>
+    </div>
+    <p class="hint">"Enviar" manda la imagen, o el GIF como animación de hasta 8 cuadros (el límite de la pantalla). "En vivo" transmite todos los cuadros del GIF mientras la página siga abierta.</p>
+  </div>
+</section>
+
+<!-- DRAW -->
+<section class="panel" id="tab-draw" hidden>
+  <div class="card">
+    <canvas id="grid" width="480" height="480" aria-label="Lienzo de 16 por 16 píxeles"></canvas>
+    <div class="row">
+      <div class="seg grow" id="toolSeg">
+        <button data-tool="pen" aria-pressed="true">Pincel</button>
+        <button data-tool="erase" aria-pressed="false">Borrar</button>
+        <button data-tool="fill" aria-pressed="false">Rellenar</button>
+      </div>
+      <input type="color" id="penColor" value="#ff3b3b" aria-label="Color del pincel">
+    </div>
+    <div class="swatches" id="swatches"></div>
+    <label class="check"><input type="checkbox" id="autoSend" checked> Enviar automáticamente al soltar el dedo</label>
+    <div class="row">
+      <button class="primary grow" id="btnSendDraw">Enviar dibujo</button>
+      <button class="grow" id="btnClearDraw">Limpiar</button>
+      <button class="grow" id="btnDrawFromImg">Usar imagen</button>
+    </div>
+  </div>
+</section>
+
+<!-- TEXT -->
+<section class="panel" id="tab-text" hidden>
+  <div class="card">
+    <label class="field">Texto
+      <input type="text" id="txt" value="HOLA ♥" maxlength="200">
+    </label>
+    <div class="row">
+      <label class="field">Letra <input type="color" id="txtColor" value="#ffb238"></label>
+      <label class="field">Fondo <input type="color" id="txtBg" value="#000000"></label>
+      <label class="field grow">Tamaño
+        <select id="txtSize"><option value="8">Chico (2 renglones)</option><option value="16" selected>Grande</option></select>
+      </label>
+    </div>
+    <label class="field">Velocidad de desplazamiento <span class="val" id="txtSpeedV"></span>
+      <input type="range" id="txtSpeed" min="30" max="400" step="10" value="90">
+    </label>
+    <canvas id="txtPreview" width="16" height="16" style="width:96px;height:96px;image-rendering:pixelated;border-radius:6px;background:#050607"></canvas>
+    <div class="row">
+      <button class="primary grow" id="btnScroll">Desplazar en vivo</button>
+      <button class="grow" id="btnTextStatic">Enviar fijo</button>
+    </div>
+    <p class="hint">El desplazamiento se transmite en vivo: mantén la página abierta. "Enviar fijo" manda el texto quieto, centrado.</p>
+  </div>
+</section>
+
+<!-- SETTINGS -->
+<section class="panel" id="tab-set" hidden>
+  <div class="card">
+    <label class="field">Brillo <span class="val" id="brightV"></span>
+      <input type="range" id="bright" min="5" max="100" value="100">
+    </label>
+    <label class="check"><input type="checkbox" id="gamma" checked> Corrección de color (colores más fieles en los LEDs)</label>
+    <div class="row">
+      <label class="field grow">Rotación
+        <select id="rotate"><option value="0">0°</option><option value="90">90°</option><option value="180">180°</option><option value="270">270°</option></select>
+      </label>
+      <label class="check"><input type="checkbox" id="mirror"> Espejo</label>
+    </div>
+    <label class="field">Pausa entre paquetes <span class="val" id="delayV"></span>
+      <input type="range" id="delay" min="3" max="80" value="20">
+    </label>
+    <p class="hint">Más baja = más rápido. Si la imagen llega incompleta o con basura, súbela.</p>
+    <div class="row">
+      <button class="grow" id="btnOn">Encender</button>
+      <button class="grow" id="btnOff">Apagar</button>
+      <button class="grow danger" id="btnReset">Reiniciar memoria</button>
+    </div>
+    <button id="btnTest">Enviar patrón de prueba (orientación)</button>
+    <p class="hint">Patrón: renglón de arriba rojo, columna izquierda verde, diagonal azul. Si no se ve así, ajusta rotación/espejo.</p>
+  </div>
+  <div class="card">
+    <details>
+      <summary>Modo avanzado: comandos y registro</summary>
+      <div style="display:grid;gap:10px;margin-top:12px">
+        <label class="field">Comando (bytes hex, sin BC/CRC/55; se arman solos)
+          <input type="text" id="rawCmd" placeholder="ej. 00 01" style="font-family:var(--font-mono)">
+        </label>
+        <div class="row">
+          <label class="check"><input type="checkbox" id="rawNoFrame"> Enviar tal cual (sin armar)</label>
+          <button id="btnRaw">Enviar</button>
+        </div>
+        <label class="check"><input type="checkbox" id="logWrites"> Registrar cada paquete enviado</label>
+        <pre id="log"></pre>
+      </div>
+    </details>
+  </div>
+</section>
+
+<script>
+(() => {
+'use strict';
+const SVC = 0xffd0, WR = 0xffd1, NT = 0xffd2, N = 16;
+const $ = id => document.getElementById(id);
+
+/* ---------- settings ---------- */
+const S = { bright: 100, gamma: true, rotate: 0, mirror: false, delay: 20 };
+try { Object.assign(S, JSON.parse(localStorage.getItem('mxc-settings') || '{}')); } catch {}
+const saveS = () => { try { localStorage.setItem('mxc-settings', JSON.stringify(S)); } catch {} };
+
+/* ---------- log ---------- */
+const logEl = $('log');
+function log(msg) {
+  const t = new Date().toLocaleTimeString();
+  logEl.textContent = (`[${t}] ${msg}\n` + logEl.textContent).slice(0, 20000);
+}
+const hex = b => Array.from(b, x => x.toString(16).padStart(2, '0')).join(' ');
+
+/* ---------- status ---------- */
+function setStatus(text, cls) {
+  $('statusText').textContent = text;
+  $('status').className = 'status' + (cls ? ' ' + cls : '');
+}
+
+/* ---------- BLE ---------- */
+let device = null, chr = null, powered = true;
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+let chain = Promise.resolve();
+function job(fn) { const p = chain.then(fn); chain = p.catch(() => {}); return p; }
+
+function frame(msg) {
+  let crc = 0; for (const b of msg) crc = (crc + b) & 255;
+  const tail = (msg.length + 13) % 32 !== 0;
+  const out = new Uint8Array(msg.length + 2 + (tail ? 1 : 0));
+  out[0] = 0xBC; out.set(msg, 1); out[msg.length + 1] = crc;
+  if (tail) out[out.length - 1] = 0x55;
+  return out;
+}
+async function writeRaw(bytes) {
+  if (!chr) throw new Error('No conectado');
+  if ($('logWrites').checked) log('→ ' + hex(bytes));
+  if (chr.writeValueWithoutResponse) await chr.writeValueWithoutResponse(bytes);
+  else await chr.writeValue(bytes);
+}
+const w = msg => writeRaw(frame(msg instanceof Uint8Array ? msg : Uint8Array.from(msg)));
+
+async function connect() {
+  if (!navigator.bluetooth) { $('noBt').hidden = false; return; }
+  try {
+    setStatus('Buscando…');
+    device = await navigator.bluetooth.requestDevice({
+      filters: [{ namePrefix: 'MI Matrix' }, { services: [SVC] }],
+      optionalServices: [SVC]
+    });
+    device.addEventListener('gattserverdisconnected', onDisconnect);
+    setStatus('Conectando…');
+    const server = await device.gatt.connect();
+    const svc = await server.getPrimaryService(SVC);
+    chr = await svc.getCharacteristic(WR);
+    try {
+      const n = await svc.getCharacteristic(NT);
+      await n.startNotifications();
+      n.addEventListener('characteristicvaluechanged', e => log('← ' + hex(new Uint8Array(e.target.value.buffer))));
+    } catch (e) { log('Sin notificaciones: ' + e.message); }
+    setStatus('Conectado a ' + (device.name || 'pantalla'), 'on');
+    $('btnConnect').textContent = 'Desconectar';
+    $('btnPower').disabled = false;
+    log('Conectado');
+  } catch (e) {
+    if (e.name === 'NotFoundError') setStatus('Sin conectar');
+    else { setStatus('Error: ' + e.message, 'err'); log('Error: ' + e.message); }
+  }
+}
+function onDisconnect() {
+  chr = null; stopLive();
+  setStatus('Desconectado', 'err');
+  $('btnConnect').textContent = 'Conectar';
+  $('btnPower').disabled = true;
+  log('Desconectado');
+}
+$('btnConnect').onclick = () => {
+  if (device && device.gatt.connected) { stopLive(); device.gatt.disconnect(); }
+  else connect();
+};
+function guard(fn) {
+  return async (...a) => {
+    if (!chr) { setStatus('Conéctate primero', 'err'); return; }
+    try { await fn(...a); }
+    catch (e) { log('Error: ' + e.message); setStatus('Error al enviar: ' + e.message, 'err'); }
+  };
+}
+
+/* ---------- pixel pipeline ---------- */
+// rgba: Uint8ClampedArray(16*16*4) in screen orientation -> 768 RGB bytes for device
+function toDevice(rgba) {
+  const out = new Uint8Array(768);
+  const k = S.bright / 100, g = S.gamma ? 1 / 0.6 : 1;
+  const lut = new Uint8Array(256);
+  for (let v = 0; v < 256; v++) lut[v] = Math.round(255 * Math.pow(v / 255, g) * k);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    let sx = S.mirror ? N - 1 - x : x, sy = y, t;
+    switch (+S.rotate) {
+      case 90: t = sx; sx = sy; sy = N - 1 - t; break;
+      case 180: sx = N - 1 - sx; sy = N - 1 - sy; break;
+      case 270: t = sx; sx = N - 1 - sy; sy = t; break;
+    }
+    const si = (sy * N + sx) * 4, di = (y * N + x) * 3, a = rgba[si + 3] / 255;
+    out[di] = lut[Math.round(rgba[si] * a)];
+    out[di + 1] = lut[Math.round(rgba[si + 1] * a)];
+    out[di + 2] = lut[Math.round(rgba[si + 2] * a)];
+  }
+  return out;
+}
+
+async function seqStatic(px, save) {
+  const d = +S.delay;
+  if (save) { await w([0x00, 0x15]); await sleep(500); await w([0x00, 0x11, 0xF1]); await sleep(d); }
+  await w([0x0F, 0xF1, 0x08]); await sleep(d);
+  for (let k = 1; k <= 8; k++) {
+    const m = new Uint8Array(98); m[0] = 0x0F; m[1] = k; m.set(px.subarray((k - 1) * 96, k * 96), 2);
+    await w(m); await sleep(d);
+  }
+  await w([0x0F, 0xF2, 0x08]); await sleep(d);
+  if (save) { await w([0x00, 0x11, 0xF2]); await sleep(d); }
+}
+async function seqSlideshow(frames, save) {
+  const d = Math.max(5, +S.delay / 4);
+  if (save) { await w([0x00, 0x15]); await sleep(500); await w([0x00, 0x11, 0xF1]); await sleep(50); }
+  await w([0x00, 0x12]); await sleep(500);
+  for (let i = 0; i < 8; i++) {
+    const idx = i + 1, px = frames[i % frames.length];
+    await w([0x02, 0xF1, 0x08]); await sleep(d);
+    for (let k = 1; k <= 8; k++) {
+      const m = new Uint8Array(99); m[0] = 0x02; m[1] = idx; m[2] = k; m.set(px.subarray((k - 1) * 96, k * 96), 3);
+      await w(m); await sleep(d);
+    }
+    if (idx === 8 && save) { await w([0x02, 0x07, 0x3C]); await sleep(d); }
+    await w([0x02, 0xF2, 0x08]); await sleep(d);
+    await sleep(50);
+  }
+  if (save) { await w([0x00, 0x11, 0xF2]); await sleep(50); }
+  await w([0x00, 0x12]); await sleep(50);
+}
+
+/* ---------- preview ---------- */
+const pv = $('preview').getContext('2d');
+function showPreview(rgba) { pv.putImageData(new ImageData(new Uint8ClampedArray(rgba), N, N), 0, 0); }
+
+async function sendRGBA(rgba, save = false) {
+  showPreview(rgba);
+  const t0 = performance.now();
+  await job(() => seqStatic(toDevice(rgba), save));
+  setStatus(`Enviado en ${Math.round(performance.now() - t0)} ms`, 'on');
+}
+
+/* ---------- live streaming ---------- */
+let liveToken = 0, liveBtn = null;
+function stopLive() {
+  liveToken++;
+  if (liveBtn) { liveBtn.classList.remove('live-on'); liveBtn.textContent = liveBtn.dataset.label; liveBtn = null; }
+}
+async function startLive(btn, nextFrame) {
+  if (liveBtn === btn) { stopLive(); return; }
+  stopLive();
+  if (!chr) { setStatus('Conéctate primero', 'err'); return; }
+  const my = ++liveToken; liveBtn = btn;
+  btn.dataset.label = btn.dataset.label || btn.textContent;
+  btn.classList.add('live-on'); btn.textContent = 'Detener';
+  try {
+    while (my === liveToken && chr) {
+      const { rgba, ms } = nextFrame();
+      const t0 = performance.now();
+      showPreview(rgba);
+      await job(() => seqStatic(toDevice(rgba), false));
+      const rest = ms - (performance.now() - t0);
+      if (rest > 0) await sleep(rest);
+    }
+  } catch (e) { log('Error en vivo: ' + e.message); if (my === liveToken) stopLive(); }
+}
+
+/* ---------- canvas helpers ---------- */
+function mk(wd = N, ht = N) { const c = document.createElement('canvas'); c.width = wd; c.height = ht; return c; }
+function drawFit(ctx, src, sw, sh, fit) {
+  ctx.clearRect(0, 0, N, N);
+  ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+  if (fit === 'stretch') { ctx.drawImage(src, 0, 0, N, N); return; }
+  const s = fit === 'cover' ? Math.max(N / sw, N / sh) : Math.min(N / sw, N / sh);
+  const dw = sw * s, dh = sh * s;
+  ctx.drawImage(src, (N - dw) / 2, (N - dh) / 2, dw, dh);
+}
+
+/* ---------- IMAGE TAB ---------- */
+let media = null;   // { kind:'image'|'gif', sources:[{bitmap,w,h,dur}] }
+let mediaFrames = []; // [{rgba, dur}]
+let fit = 'cover';
+
+function renderMedia() {
+  const fr = $('frames'); fr.textContent = '';
+  mediaFrames = [];
+  if (!media) return;
+  const c = mk(), ctx = c.getContext('2d', { willReadFrequently: true });
+  for (const s of media.sources) {
+    drawFit(ctx, s.bitmap, s.w, s.h, fit);
+    const rgba = ctx.getImageData(0, 0, N, N).data;
+    mediaFrames.push({ rgba, dur: s.dur });
+    if (fr.childElementCount < 60) {
+      const th = mk(); th.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(rgba), N, N), 0, 0); fr.appendChild(th);
+    }
+  }
+  showPreview(mediaFrames[0].rgba);
+  const n = mediaFrames.length;
+  $('frameInfo').textContent = n > 1
+    ? `GIF con ${n} cuadros. "Enviar" usa ${Math.min(n, 8)} cuadros${n > 8 ? ' repartidos' : ''}; "En vivo" usa todos.`
+    : 'Imagen lista.';
+  $('btnLiveImg').disabled = n < 2;
+}
+
+async function loadFile(file) {
+  stopLive();
+  $('frameInfo').textContent = 'Cargando…';
+  const sources = [];
+  try {
+    if ('ImageDecoder' in window && /gif|webp|png|avif/.test(file.type)) {
+      const dec = new ImageDecoder({ data: await file.arrayBuffer(), type: file.type });
+      await dec.tracks.ready;
+      const count = Math.min(dec.tracks.selectedTrack.frameCount || 1, 300);
+      for (let i = 0; i < count; i++) {
+        const { image } = await dec.decode({ frameIndex: i });
+        const bmp = await createImageBitmap(image);
+        sources.push({ bitmap: bmp, w: image.displayWidth, h: image.displayHeight, dur: Math.max(20, (image.duration || 100000) / 1000) });
+        image.close();
+      }
+      dec.close();
+    } else {
+      const bmp = await createImageBitmap(file);
+      sources.push({ bitmap: bmp, w: bmp.width, h: bmp.height, dur: 1000 });
+    }
+  } catch (e) {
+    try { const bmp = await createImageBitmap(file); sources.push({ bitmap: bmp, w: bmp.width, h: bmp.height, dur: 1000 }); }
+    catch { $('frameInfo').textContent = 'No pude leer ese archivo. Prueba con PNG, JPG o GIF.'; return; }
+  }
+  media = { sources };
+  renderMedia();
+}
+$('file').onchange = e => { const f = e.target.files[0]; if (f) loadFile(f); };
+const drop = $('drop');
+drop.addEventListener('dragover', e => { e.preventDefault(); });
+drop.addEventListener('drop', e => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f) loadFile(f); });
+
+$('fitSeg').onclick = e => {
+  const b = e.target.closest('button'); if (!b) return;
+  fit = b.dataset.fit;
+  for (const x of $('fitSeg').children) x.setAttribute('aria-pressed', x === b);
+  renderMedia();
+};
+$('btnSendImg').onclick = guard(async () => {
+  stopLive();
+  if (!mediaFrames.length) return;
+  const save = $('saveImg').checked;
+  if (mediaFrames.length === 1) { await sendRGBA(mediaFrames[0].rgba, save); return; }
+  const n = mediaFrames.length, pick = [];
+  const count = Math.min(n, 8);
+  for (let i = 0; i < count; i++) pick.push(mediaFrames[Math.floor(i * n / count)]);
+  showPreview(pick[0].rgba);
+  setStatus('Enviando animación…', 'on');
+  const t0 = performance.now();
+  await job(() => seqSlideshow(pick.map(f => toDevice(f.rgba)), save));
+  setStatus(`Animación enviada en ${((performance.now() - t0) / 1000).toFixed(1)} s`, 'on');
+});
+$('btnLiveImg').onclick = () => {
+  let i = 0;
+  startLive($('btnLiveImg'), () => { const f = mediaFrames[i++ % mediaFrames.length]; return { rgba: f.rgba, ms: f.dur }; });
+};
+
+// sample: soft gradient so the tab opens in a working state
+(function sample() {
+  const c = mk(), ctx = c.getContext('2d');
+  const g = ctx.createLinearGradient(0, 0, N, N);
+  g.addColorStop(0, '#ff3b6b'); g.addColorStop(.5, '#ffb238'); g.addColorStop(1, '#3bc9ff');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, N, N);
+  media = { sources: [{ bitmap: c, w: N, h: N, dur: 1000 }] };
+  renderMedia();
+  $('frameInfo').textContent = 'Ejemplo cargado: degradado. Elige tu propia imagen arriba.';
+})();
+
+/* ---------- DRAW TAB ---------- */
+const grid = $('grid'), gctx = grid.getContext('2d');
+const pix = new Uint8ClampedArray(N * N * 4);
+let tool = 'pen';
+const HEART = ['0000000000000000','0011100001110000','0111110011111000','1111111111111100','1111111111111100','1111111111111100','0111111111111000','0011111111110000','0001111111100000','0000111111000000','0000011110000000','0000001100000000','0000000000000000','0000000000000000','0000000000000000','0000000000000000'];
+HEART.forEach((row, y) => [...row].forEach((ch, x) => { if (ch === '1') setPix(x + 1, y + 2, [255, 59, 59]); }));
+for (let i = 3; i < pix.length; i += 4) pix[i] = 255;
+
+function setPix(x, y, rgb) { if (x < 0 || y < 0 || x >= N || y >= N) return; const i = (y * N + x) * 4; pix[i] = rgb[0]; pix[i + 1] = rgb[1]; pix[i + 2] = rgb[2]; pix[i + 3] = 255; }
+function getPix(x, y) { const i = (y * N + x) * 4; return [pix[i], pix[i + 1], pix[i + 2]]; }
+function drawGrid() {
+  const cs = grid.width / N;
+  gctx.fillStyle = '#050607'; gctx.fillRect(0, 0, grid.width, grid.height);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const [r, g, b] = getPix(x, y);
+    const on = r + g + b > 0;
+    gctx.fillStyle = on ? `rgb(${r},${g},${b})` : '#15181d';
+    gctx.beginPath();
+    gctx.roundRect(x * cs + 2, y * cs + 2, cs - 4, cs - 4, 6);
+    gctx.fill();
+  }
+}
+const hexToRgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+function cellAt(e) {
+  const r = grid.getBoundingClientRect();
+  return [Math.floor((e.clientX - r.left) / r.width * N), Math.floor((e.clientY - r.top) / r.height * N)];
+}
+function floodFill(x, y, rgb) {
+  const target = getPix(x, y).join();
+  if (target === rgb.join()) return;
+  const st = [[x, y]];
+  while (st.length) {
+    const [cx, cy] = st.pop();
+    if (cx < 0 || cy < 0 || cx >= N || cy >= N || getPix(cx, cy).join() !== target) continue;
+    setPix(cx, cy, rgb); st.push([cx + 1, cy], [cx - 1, cy], [cx, cy + 1], [cx, cy - 1]);
+  }
+}
+let painting = false;
+function paint(e) {
+  const [x, y] = cellAt(e);
+  const rgb = tool === 'erase' ? [0, 0, 0] : hexToRgb($('penColor').value);
+  if (tool === 'fill') floodFill(x, y, rgb); else setPix(x, y, rgb);
+  drawGrid(); showPreview(pix);
+}
+grid.addEventListener('pointerdown', e => { painting = true; grid.setPointerCapture(e.pointerId); paint(e); });
+grid.addEventListener('pointermove', e => { if (painting && tool !== 'fill') paint(e); });
+const endStroke = () => { if (!painting) return; painting = false; if ($('autoSend').checked && chr) queueDrawSend(); };
+grid.addEventListener('pointerup', endStroke);
+grid.addEventListener('pointercancel', endStroke);
+
+let drawSending = false, drawPending = false;
+async function queueDrawSend() {
+  if (drawSending) { drawPending = true; return; }
+  drawSending = true;
+  try { do { drawPending = false; await sendRGBA(pix); } while (drawPending); }
+  catch (e) { log('Error: ' + e.message); }
+  drawSending = false;
+}
+$('toolSeg').onclick = e => {
+  const b = e.target.closest('button'); if (!b) return;
+  tool = b.dataset.tool;
+  for (const x of $('toolSeg').children) x.setAttribute('aria-pressed', x === b);
+};
+const SW = ['#ff3b3b', '#ff8a1f', '#ffe14d', '#4fd18b', '#3bc9ff', '#5b6bff', '#c45bff', '#ff5bc8', '#ffffff', '#7a5230'];
+for (const c of SW) {
+  const b = document.createElement('button'); b.style.background = c; b.setAttribute('aria-label', 'Color ' + c);
+  b.setAttribute('aria-pressed', c === $('penColor').value);
+  b.onclick = () => { $('penColor').value = c; for (const x of $('swatches').children) x.setAttribute('aria-pressed', x === b); if (tool === 'erase') $('toolSeg').children[0].click(); };
+  $('swatches').appendChild(b);
+}
+$('btnSendDraw').onclick = guard(async () => { stopLive(); await sendRGBA(pix); });
+$('btnClearDraw').onclick = () => { for (let i = 0; i < pix.length; i += 4) { pix[i] = pix[i + 1] = pix[i + 2] = 0; } drawGrid(); showPreview(pix); };
+$('btnDrawFromImg').onclick = () => { if (mediaFrames[0]) { pix.set(mediaFrames[0].rgba); for (let i = 3; i < pix.length; i += 4) pix[i] = 255; drawGrid(); showPreview(pix); } };
+drawGrid();
+
+/* ---------- TEXT TAB ---------- */
+let fontReady = false;
+document.fonts && document.fonts.load('8px Silkscreen').then(() => { fontReady = true; renderTextPreview(); }).catch(() => {});
+function fontFor(size) { return fontReady ? `${size}px Silkscreen` : `bold ${size === 8 ? 8 : 13}px monospace`; }
+
+function rasterText(text, size, color, bg) {
+  // returns { canvas, width } with crisp 1-bit text over bg, height 16
+  const meas = mk(1, 1).getContext('2d'); meas.font = fontFor(size);
+  const lines = size === 8 ? splitLines(text, meas) : [text];
+  const width = Math.max(N, Math.ceil(Math.max(...lines.map(l => meas.measureText(l).width))));
+  const c = mk(width, N), ctx = c.getContext('2d', { willReadFrequently: true });
+  ctx.font = fontFor(size); ctx.textBaseline = 'alphabetic'; ctx.fillStyle = '#fff';
+  if (size === 8) lines.forEach((l, i) => ctx.fillText(l, 0, 7 + i * 8));
+  else ctx.fillText(text, 0, 13);
+  const img = ctx.getImageData(0, 0, width, N), d = img.data;
+  const fg = hexToRgb(color), bk = hexToRgb(bg);
+  for (let i = 0; i < d.length; i += 4) {
+    const on = d[i + 3] > 110, col = on ? fg : bk;
+    d[i] = col[0]; d[i + 1] = col[1]; d[i + 2] = col[2]; d[i + 3] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
+  return { canvas: c, width };
+}
+function splitLines(text, ctx) {
+  const words = text.split(/\s+/); if (words.length < 2) return [text];
+  let best = [text, ''], bestW = Infinity;
+  for (let i = 1; i < words.length; i++) {
+    const a = words.slice(0, i).join(' '), b = words.slice(i).join(' ');
+    const m = Math.max(ctx.measureText(a).width, ctx.measureText(b).width);
+    if (m < bestW) { bestW = m; best = [a, b]; }
+  }
+  return best;
+}
+function windowAt(src, offset, bg) {
+  const c = mk(), ctx = c.getContext('2d', { willReadFrequently: true });
+  ctx.fillStyle = bg; ctx.fillRect(0, 0, N, N);
+  ctx.drawImage(src, -offset, 0);
+  return ctx.getImageData(0, 0, N, N).data;
+}
+function staticText() {
+  const t = $('txt').value || ' ', size = +$('txtSize').value, bg = $('txtBg').value;
+  const r = rasterText(t, size, $('txtColor').value, bg);
+  const off = r.width <= N ? -Math.floor((N - realInk(r)) / 2) : 0;
+  return windowAt(r.canvas, off, bg);
+}
+function realInk(r) { // width actually used by text (trim trailing bg columns)
+  const ctx = r.canvas.getContext('2d'), d = ctx.getImageData(0, 0, r.width, N).data, bk = hexToRgb($('txtBg').value);
+  let last = 0;
+  for (let x = 0; x < r.width; x++) for (let y = 0; y < N; y++) { const i = (y * r.width + x) * 4; if (d[i] !== bk[0] || d[i + 1] !== bk[1] || d[i + 2] !== bk[2]) { last = x + 1; break; } }
+  return last;
+}
+const tpv = $('txtPreview').getContext('2d');
+function renderTextPreview() { tpv.putImageData(new ImageData(new Uint8ClampedArray(staticText()), N, N), 0, 0); }
+['txt', 'txtColor', 'txtBg', 'txtSize'].forEach(id => $(id).addEventListener('input', renderTextPreview));
+const speedLabel = () => $('txtSpeedV').textContent = `${$('txtSpeed').value} ms por paso`;
+$('txtSpeed').oninput = speedLabel; speedLabel();
+
+$('btnTextStatic').onclick = guard(async () => { stopLive(); await sendRGBA(staticText()); });
+$('btnScroll').onclick = () => {
+  let x = -N;
+  startLive($('btnScroll'), () => {
+    const t = ($('txt').value || ' ') + '   ', size = +$('txtSize').value, bg = $('txtBg').value;
+    const r = rasterText(t, size, $('txtColor').value, bg);
+    if (x > r.width) x = -N;
+    const rgba = windowAt(r.canvas, x, bg);
+    x++;
+    return { rgba, ms: +$('txtSpeed').value };
+  });
+};
+renderTextPreview();
+
+/* ---------- SETTINGS ---------- */
+function bindRange(id, key, fmt) {
+  const el = $(id), lbl = $(id + 'V');
+  el.value = S[key];
+  const upd = () => { S[key] = +el.value; lbl.textContent = fmt(el.value); saveS(); };
+  el.addEventListener('input', upd); upd();
+}
+bindRange('bright', 'bright', v => v + '%');
+bindRange('delay', 'delay', v => v + ' ms');
+$('gamma').checked = S.gamma; $('gamma').onchange = e => { S.gamma = e.target.checked; saveS(); };
+$('mirror').checked = S.mirror; $('mirror').onchange = e => { S.mirror = e.target.checked; saveS(); };
+$('rotate').value = S.rotate; $('rotate').onchange = e => { S.rotate = +e.target.value; saveS(); };
+
+$('btnOn').onclick = guard(async () => { await job(() => w([0xFF, 0x01])); powered = true; $('btnPower').textContent = 'Apagar'; });
+$('btnOff').onclick = guard(async () => { stopLive(); await job(() => w([0xFF, 0x00])); powered = false; $('btnPower').textContent = 'Encender'; });
+$('btnPower').onclick = () => (powered ? $('btnOff') : $('btnOn')).click();
+$('btnReset').onclick = guard(async () => { stopLive(); await job(() => w([0x00, 0x15])); setStatus('Memoria reiniciada', 'on'); });
+$('btnTest').onclick = guard(async () => {
+  stopLive();
+  const t = new Uint8ClampedArray(N * N * 4);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const i = (y * N + x) * 4;
+    let c = [0, 0, x * 4];
+    if (y === 0) c = [255, 0, 0]; else if (x === 0) c = [0, 255, 0]; else if (x === y) c = [0, 0, 255];
+    t[i] = c[0]; t[i + 1] = c[1]; t[i + 2] = c[2]; t[i + 3] = 255;
+  }
+  await sendRGBA(t);
+});
+$('btnRaw').onclick = guard(async () => {
+  const bytes = ($('rawCmd').value.match(/[0-9a-f]{2}/gi) || []).map(h => parseInt(h, 16));
+  if (!bytes.length) return;
+  const u = Uint8Array.from(bytes);
+  const out = $('rawNoFrame').checked ? u : frame(u);
+  await job(() => writeRaw(out));
+  log('→ ' + hex(out));
+});
+
+/* ---------- tabs ---------- */
+document.querySelector('nav').onclick = e => {
+  const b = e.target.closest('button'); if (!b) return;
+  for (const x of document.querySelectorAll('nav button')) {
+    const on = x === b; x.setAttribute('aria-selected', on);
+    $('tab-' + x.dataset.tab).hidden = !on;
+  }
+};
+
+if (!navigator.bluetooth) $('noBt').hidden = false;
+window.addEventListener('pagehide', () => { try { device && device.gatt.disconnect(); } catch {} });
+})();
+</script>
+</body>
+</html>
