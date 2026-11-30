@@ -563,7 +563,8 @@ const liveFrames = (btn, frames, dur) => { let i = 0; startLive(btn, () => ({ rg
 const PAL = {
   r: '#ff2d4a', R: '#a3122a', p: '#ff8fa3', o: '#ff8c1a', y: '#ffd23f', Y: '#d99a00', g: '#3ddc6a', G: '#1d8a3a',
   b: '#3b8bff', B: '#1b3f99', c: '#5fe1ff', v: '#a35bff', m: '#ff5bc8', w: '#ffffff', s: '#7d8796', n: '#9b6331', N: '#5a3516', k: '#000000',
-  u: '#36b6e8', U: '#0b4f8a', e: '#f0d39a', f: '#ff4a1c', l: '#8be04e', a: '#e8c27a', A: '#b38a45', z: '#2e63d6'
+  u: '#36b6e8', U: '#0b4f8a', e: '#f0d39a', f: '#ff4a1c', l: '#8be04e', a: '#e8c27a', A: '#b38a45', z: '#2e63d6',
+  x: '#5a606b', q: '#f5e6c8', J: '#d9607e', h: '#fff2b0'
 };
 const PALRGB = Object.fromEntries(Object.entries(PAL).map(([k, v]) => [k, hexToRgb(v)]));
 function sprite(rows) {
@@ -701,23 +702,137 @@ const PR_ICONS = {
   'Coquito': ['.......ss', '.......ss', '......wwww', '......wwww', '.....wwwwww', '....wwwwwwww', '....wwwwwwww', '....wrrrrrrw', '....wrwwwwrw', '....wrrrrrrw', '....wwwwwwww', '....wwwwwwww', '....wwwwwwww', '.....wwwwww'],
   'Caja de yerba': ['', '', '', '...g.g..g.g.g', '..gGg.gGgg.gg', '..lgGglggGglg', '.nnnnnnnnnnnnnn', '.nNNNNNNNNNNNNn', '.nnnnnnnnnnnnnn', '.nNnnnnnnnnnnNn', '.nnnnnnnnnnnnnn', '.nNnnnnnnnnnnNn', '.nnnnnnnnnnnnnn', '.NNNNNNNNNNNNNN']
 };
+// redesigned for legibility at 16x16
+Object.assign(PR_ICONS, {
+  'Coquí': ['', '', '..AAA......AAA', '.AwkwA....AwkwA', '.AwwwAnnnnAwwwA', '..AAnnnnnnnnAA', '..nnnnnnnnnnnn', '.nnnnnnnnnnnnnn', '.nnnNNNNNNNNnnn', '..nnnnnnnnnnnn', '...nnaaaaaann', '..nnnaaaaaannn', '.nn.nnaaaann.nn', 'nnn..nn..nn..nnn'],
+  'Piragua': ['', '......rryy', '....rrrryyyy', '...rrrrryyyyy', '..rrrrrryyyyyy', '..rrrrrryyyyyy', '.wwwwwwwwwwwwww', '..wuwwwuwwwuww', '..wwwwwwwwwwww', '...wwuwwwuwww', '...wwwwwwwwww', '....wwuwwwuw', '.....wwwwww', '......wwww', '.......ww'],
+  'Pastel': ['', '', '', '..GGGGGGGGGGGG', '.GgggggwggggggG', '.GglgggwgggglgG', '.GgggggwggggggG', '.wwwwwwwwwwwwww', '.GgggggwggggggG', '.GglgggwgggglgG', '.GgggggwggggggG', '..GGGGGGGGGGGG', '.......w', '......w.w'],
+  'Güiro': ['', '', '', '', '....nnnnnnnn', '..nnaAaAaAaAnn', '.naAaAaAaAaAaAn', 'naAaAaAaAaAaAaan', 'naAaAaAaAaAaAaan', '.naAaAaAaAaAaAn', '..nnaAaAaAaAnn', '....nnnnnnnn', '', '...sssssssssss', '...s.s.s.s.s.s'],
+  'Mofongo': ['', '', '', '.....AaAaA', '....aAaYaAa', '...AaYaAaAaA', '..nnnnnnnnnnnn', '..NnnnnnnnnnnN', '...nnnnnnnnnn', '....NnnnnnnN', '.....nnnnnn', '......nnnn', '.....NnnnnN', '....nnnnnnnn', '....NNNNNNNN'],
+  'Caldero': ['', '', '', '....yyyyyyyy', '...yGyyryyGyy', '..yyyyGyyyyGyy', 'xxxxxxxxxxxxxxxx', '.xssssssssssssx', '..xsssssssssssx', '..xsssssssssssx', '..xsssssssssssx', '...xsssssssssx', '....xxxxxxxx'],
+  'Tostones': ['', '', '...YYYY', '..YyyyyY', '..YyhyyY..YYYY', '..YyyyyY.YyyyyY', '...YYYY..YyhyyY', '.........YyyyyY', '....YYYY..YYYY', '...YyyyyY', '...YyyhyY', '...YyyyyY', '....YYYY', '.ssssssssssssss', '..ssssssssssss'],
+  'Lechón': ['', '..JJ........JJ', '..JpJJJJJJJJpJ', '.JppppppppppppJ', 'JppppppppppppppJ', 'JppkkppppppkkppJ', 'JppkkppppppkkppJ', 'JppppppppppppppJ', 'JpppppJJJJpppppJ', 'JppppJRppRJppppJ', 'JpppppJJJJpppppJ', '.JppppppppppppJ', '..JppppppppppJ', '...JJJJJJJJJJ'],
+  'Coco frío': ['..........rr', '.........rr', '........rr', '....GGGwrwGGG', '...GgggwwwgggG', '..GgllggggggggG', '..GglgggggggggG', 'GggggggggggggggG', 'GggggggggggggggG', 'GggggggggggggggG', '.GggggggggggggG', '..GggggggggggG', '...GGggggggGG', '.....GGGGGG'],
+  'Piña': ['......G..G', '.....GgGGgG', '......GggG', '.......GG', '.....YYYYYY', '....YyYyYyYY', '...YyYyYyYyYY', '...YYyYyYyYyY', '...YyYyYyYyYY', '...YYyYyYyYyY', '...YyYyYyYyYY', '....YYyYyYyY', '.....YYYYYY'],
+  'Flor de maga': ['', '......rrr', '.....rrrrr', '..rr.rrrrr.rr', '.rrrr.rrr.rrrr', '.rrrrrrRrrrrrr', '..rrrrRRRrrrr', '...rrrRyRrrr', '..rrrrRRRrrrr', '.rrrrr.y.rrrrr', '.rrrr..y..rrrr', '..rr...y...rr', '.......y', '......yhy', '.......G', '.......G'],
+  'Reinita': ['', '', '', '......ssss', '.....swwwws', '....ssskssssx', '...ssssssssyy', '..sssssssyyy', '.ssssssssyyyy', 'sssssssyyyyy', 'ss...ssyyyy', '.......yyy', '.......x.x', '.....nnnnnnn'],
+  'Pandero': ['', '.....nnnnnn', '...nnqqqqqqnn', '..nqqqqqqqqqqn', '.nqqqqqqqqqqqqn', '.nqqqqqqqqqqqqn', 'nqqqzrrrrrrrqqqn', 'nqqqzzwwwwwwqqqn', 'nqqqzwzrrrrrqqqn', 'nqqqzzwwwwwwqqqn', 'nqqqzrrrrrrrqqqn', '.nqqqqqqqqqqqqn', '.nqqqqqqqqqqqqn', '..nqqqqqqqqqqn', '...nnqqqqqqnn', '.....nnnnnn'],
+  'Pinchos': ['..............s', '..........nnnn', '..........nNNn', '..........nNNn', '..........nnnn', '......nnnn', '......nNNn', '......nNNn', '......nnnn', '..eeee', '..eaae', '..eaae', '..eeee', '.s', 's'],
+  'Faro': ['', '.......rr', '......rrrr', '......wyyw', '.....xxxxxx', '......rrrr', '......rrrr', '......wwww', '.....wwwwww', '.....rrrrrr', '.....rrrrrr', '....wwwwwwww', '....wwwxxwww', '....rrrxxrrr', 'aaaaaaaaaaaaaaaa', 'UUUUUUUUUUUUUUUU'],
+  'Mapa de PR': ['UUUUUUUUUUUUUUUU', 'UUUUUUUUUUUUUUUU', 'UUUUUUUUUUUUUUUU', 'UUUUUUUUUUUUUUUU', 'UUUUUUUUUUUUUUUU', 'gggggggggggyggUU', 'UgggggGGGGgggggg', 'UggGGGGGGGGGgggU', 'UUgggggggggggUUg', 'UUUUggggggggUUUU', 'UUUUUUUUUUUUgggU', 'UUUUUUUUUUUUUUUU', 'UUUUUUUUUUUUUUUU', 'UUUUUUUUUUUUUUUU', 'UUUUUUUUUUUUUUUU', 'UUUUUUUUUUUUUUUU'],
+  'Cemí': ['', '', '', '.......aa', '......aaaa', '.....aaaaaa', '....aaaaaaaa', '...aaNaaaaNaa', '..aaaNNaaNNaaa', '.aaaaaaaaaaaaaa', 'aaaaaNNNNNNaaaaa', 'aaaaaaNaaNaaaaaa', 'AAAAAAAAAAAAAAAA'],
+  'Petroglifo': ['', '.....oooooo', '...oo......oo', '..o..........o', '.o............o', 'o...ooo..ooo...o', 'o...o.o..o.o...o', 'o...ooo..ooo...o', 'o..............o', 'o......oo......o', 'o..............o', '.o...oooooo...o', '.o...o....o...o', '..o...oooo...o', '...oo......oo', '.....oooooo']
+});
 
 /* ================= Puerto Rico: animations ================= */
 const blank = () => { const f = new Uint8ClampedArray(PX); for (let i = 3; i < PX; i += 4) f[i] = 255; return f; };
 const setc = (f, x, y, c) => { x = Math.round(x); y = Math.round(y); if (x < 0 || y < 0 || x >= N || y >= N) return; const i = (y * N + x) * 4; f[i] = c[0]; f[i + 1] = c[1]; f[i + 2] = c[2]; };
-function flagFrame(t) {
+const WHITE = [255, 255, 255], FRED = [230, 30, 50], FBLUE = [40, 90, 220];
+function prColor(x, yy) {
+  if ((yy === 5 && x >= 1 && x <= 3) || (x === 2 && (yy === 4 || yy === 6))) return WHITE;
+  if (x <= 7 - Math.abs(yy - 5) * 7 / 5.5) return FBLUE;
+  return Math.min(4, Math.floor(yy * 5 / 11)) % 2 ? WHITE : FRED;
+}
+function laresColor(x, yy) {
+  if (yy === 5 || x === 6 || x === 7) return WHITE;
+  if (yy < 5) return (x === 3 && yy >= 1 && yy <= 3) || (yy === 2 && x >= 2 && x <= 4) ? WHITE : FBLUE;
+  return FRED;
+}
+function flagWave(colorFn, t) {
   const f = blank();
   for (let x = 0; x < N; x++) {
     const ph = x / 2.6 - t / 12 * 6.283, off = Math.round(Math.sin(ph) * 1.2), shade = .78 + .22 * Math.cos(ph);
-    for (let yy = 0; yy < 11; yy++) {
-      let c = Math.min(4, Math.floor(yy * 5 / 11)) % 2 ? [255, 255, 255] : [230, 30, 50];
-      if (x <= 7 - Math.abs(yy - 5) * 7 / 5.5) c = [40, 90, 220];
-      if ((yy === 5 && x >= 1 && x <= 3) || (x === 2 && (yy === 4 || yy === 6))) c = [255, 255, 255];
-      setc(f, x, yy + 3 + off, c.map(v => v * shade));
-    }
+    for (let yy = 0; yy < 11; yy++) setc(f, x, yy + 3 + off, colorFn(x, yy).map(v => v * shade));
   }
   return f;
 }
+const flagFrame = t => flagWave(prColor, t);
+function heartFlag(k = 1) {
+  const rows = ICONS['Corazón'], f = blank();
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const ch = (rows[y] || '')[x]; if (!ch || ch === '.') continue;
+    let c = Math.floor((y - 2) * 5 / 12) % 2 ? WHITE : FRED;
+    if (x <= 7.5 - Math.abs(y - 7.5) * 7 / 6) c = FBLUE;
+    if (((y === 7 || y === 8) && x >= 2 && x <= 4) || (x === 3 && (y === 6 || y === 9))) c = WHITE;
+    setc(f, x, y, c.map(v => v * k));
+  }
+  return f;
+}
+// sprite + overlay helper: draws extra pixels {x,y,c} on a copy
+function withPixels(base, px) { const f = new Uint8ClampedArray(base); for (const [x, y, c] of px) setc(f, x, y, c); return f; }
+function animCoquiSings() {
+  const base = sprite(PR_ICONS['Coquí']), W = [255, 255, 255], Yl = [255, 210, 63];
+  const small = [[7, 9, W], [8, 9, W], [7, 10, W], [8, 10, W]];
+  const big = [[6, 9, W], [7, 9, W], [8, 9, W], [9, 9, W], [6, 10, W], [7, 10, W], [8, 10, W], [9, 10, W], [7, 11, W], [8, 11, W]];
+  const note = y => [[13, y, Yl], [13, y + 1, Yl], [12, y + 2, Yl], [14, y - 1, Yl]];
+  return [withPixels(base, []), withPixels(base, [...small, ...note(4)]), withPixels(base, [...big, ...note(2)]), withPixels(base, [...small, ...note(0)]), base, base];
+}
+function animFaro() {
+  const base = sprite(PR_ICONS['Faro']);
+  return [-1, -.5, 0, 1, .5, 0].map(dir => {
+    const f = new Uint8ClampedArray(base);
+    if (dir) for (let d = 1; d <= 7; d++) {
+      const k = Math.abs(dir) * (1 - d / 9), c = [255 * k, 240 * k, 150 * k], x = dir < 0 ? 6 - d : 9 + d;
+      setc(f, x, 3, c); if (d > 2) { setc(f, x, 2, c.map(v => v * .7)); setc(f, x, 4, c.map(v => v * .7)); }
+    }
+    return f;
+  });
+}
+function animPalma() {
+  const A = PR_ICONS['Playa'];
+  const B = ['...........yy', '...GG.GG...yy', '..GggGggG', '.GG.gGg.GG', '.G..nGG..G', ...A.slice(5)];
+  const wave = (rows, t) => rows.map((r, i) => i === 13 ? (t ? 'eeeeeeeeeuuuuuuu' : 'eeeeeeeeeeuuuuuu') : r);
+  return [sprite(wave(A, 0)), sprite(wave(B, 1)), sprite(wave(A, 1)), sprite(wave(B, 0))];
+}
+function animOla() {
+  return Array.from({ length: 16 }, (_, t) => gen(1, (x, y) => {
+    const h = 8 + 2.5 * Math.sin((x - t) * 6.283 / 16);
+    if (Math.hypot(x - 12, y - 2) < 1.8) return [255, 220, 80];
+    if (y < h - .5) return [70 + y * 8, 160 + y * 4, 255];
+    if (y < h + .6) return Math.cos((x - t) * 6.283 / 16) > -.2 ? [255, 255, 255] : [120, 200, 255];
+    return [0, 60 + (15 - y) * 6, 160 + (15 - y) * 4];
+  })[0]);
+}
+function animSteam(base, xs, top = 0) {
+  return Array.from({ length: 8 }, (_, t) => {
+    const f = new Uint8ClampedArray(base);
+    for (let y = top; y < top + 4; y++) for (let x = 0; x < N; x++) setc(f, x, y, [0, 0, 0]);
+    for (const x0 of xs) for (let y = top; y < top + 4; y++) {
+      const k = (y - top + 1) / 4, sway = ((y + t) % 4) < 2 ? 0 : 1;
+      if ((y + t + x0) % 3 !== 0) setc(f, x0 + sway, y, [200 * k, 205 * k, 215 * k]);
+    }
+    return f;
+  });
+}
+function animSolTaino() {
+  return Array.from({ length: 8 }, (_, t) => gen(1, (x, y) => {
+    const d = Math.hypot(x - 7.5, y - 7.5), a = Math.atan2(y - 7.5, x - 7.5);
+    if ((x === 6 || x === 9) && y === 6) return [90, 40, 10];
+    if (y === 9 && x >= 6 && x <= 9) return [90, 40, 10];
+    if (d <= 3.6) return d > 2.8 ? [255, 140, 26] : [255, 190, 60];
+    if (d > 4.4 && d <= 7.7 && Math.cos(8 * (a - t * 6.283 / 64)) > .72) return [255, 140 - (d - 4) * 15, 26];
+    return [0, 0, 0];
+  })[0]);
+}
+function animMapa() {
+  const base = sprite(PR_ICONS['Mapa de PR']);
+  return Array.from({ length: 14 }, (_, t) => withPixels(base, [[1 + t, 7, [255, 255, 255]], [t, 7, [150, 255, 150]], [1 + t, 6, [150, 255, 150]], [11, 5, t % 2 ? [255, 255, 255] : [255, 210, 63]]]));
+}
+function animPandero() {
+  const base = sprite(PR_ICONS['Pandero']);
+  return Array.from({ length: 6 }, (_, t) => {
+    const f = new Uint8ClampedArray(base);
+    if (t === 0 || t === 3) for (let i = 0; i < PX; i += 4) if (f[i] === 245 && f[i + 1] === 230) { f[i] = 255; f[i + 1] = 255; f[i + 2] = 255; }
+    if (t === 0 || t === 3) for (const [x, y] of [[0, 1], [1, 0], [15, 1], [14, 0], [0, 14], [1, 15], [15, 14], [14, 15]]) setc(f, x, y, [255, 210, 63]);
+    if (t === 1 || t === 4) for (let i = 0; i < PX; i += 4) if (f[i] === 245 && f[i + 1] === 230) { f[i] = 255; f[i + 1] = 240; f[i + 2] = 205; }
+    return f;
+  });
+}
+function animPetalos() {
+  const base = sprite(PR_ICONS['Flamboyán']), R = rng(17), ps = Array.from({ length: 7 }, () => ({ x: Math.floor(R() * N), y0: Math.floor(R() * 8), drift: R() < .5 ? 0 : 1 }));
+  return Array.from({ length: 16 }, (_, t) => withPixels(base, ps.map(p => { const y = 6 + ((p.y0 + t) % 8); return [p.x + ((y + p.drift) % 4 < 2 ? 0 : 1), y, [255, 74, 28]]; })));
+}
+function animCorazonBoricua() { return [1, .6, .95, .55, .45, .45, .45, .45].map(k => heartFlag(k)); }
 function animBio() {
   const R = rng(5), sp = Array.from({ length: 26 }, () => ({ x: Math.floor(R() * N), y: 8 + Math.floor(R() * 8), p: R() * 6.28, s: 1 + Math.floor(R() * 2) }));
   return Array.from({ length: 16 }, (_, t) => {
@@ -819,7 +934,19 @@ const PR_ANIMS = [
   ['7 al mar', 200, animCount],
   ['Lluvia en El Yunque', 90, animYunque],
   ['Vejigante de colores', 300, animVeji],
-  ['Bomba', 110, animBomba]
+  ['Bomba', 110, animBomba],
+  ['Coquí cantando', 160, animCoquiSings],
+  ['Corazón boricua', 90, animCorazonBoricua],
+  ['Bandera de Lares', 90, () => Array.from({ length: 12 }, (_, t) => flagWave(laresColor, t))],
+  ['Faro de Rincón', 140, animFaro],
+  ['Palma con brisa', 450, animPalma],
+  ['Ola de Rincón', 90, animOla],
+  ['Café humeante', 130, () => animSteam(sprite(ICONS['Café']), [5, 8, 11], 0)],
+  ['Caldero hirviendo', 130, () => animSteam(sprite(PR_ICONS['Caldero']), [5, 8, 11], 0)],
+  ['Sol taíno girando', 90, animSolTaino],
+  ['Mapa brillando', 110, animMapa],
+  ['Pandero de plena', 120, animPandero],
+  ['Flamboyán florecido', 140, animPetalos]
 ];
 
 /* ================= stories ================= */
@@ -852,7 +979,32 @@ const STORIES = [
     { anim: 'Lluvia en El Yunque', ms: 3000 }, { icon: 'Cotorra', ms: 1500 }, { icon: 'Coquí', ms: 1500 }, T('EL YUNQUE', '#3ddc6a', 'leaf'), { icon: 'Sol taíno', ms: 1500 } ] },
   { name: 'Viejo San Juan', season: 'Todo el año', scenes: [
     { icon: 'Garita', ms: 2000 }, T('VIEJO SAN JUAN', '#5fe1ff', 'cobble'), { icon: 'Piragua', ms: 1500 }, { icon: 'Playa', ms: 1500 },
-    { icon: 'Pava', ms: 1500 }, T('WEPA!', '#ffd23f', 'flag') ] }
+    { icon: 'Pava', ms: 1500 }, T('WEPA!', '#ffd23f', 'flag') ] },
+  { name: 'Día de la Puertorriqueñidad', season: '19 de noviembre', key: 'prq', scenes: [
+    { anim: 'Mapa brillando', ms: 2500 }, { anim: 'Corazón boricua', ms: 2000 }, T('19 DE NOVIEMBRE', '#ffffff', 'flag'), { anim: 'Bandera ondeando', ms: 2000 } ] },
+  { name: 'Grito de Lares', season: '23 de septiembre', key: 'lares', scenes: [
+    { anim: 'Bandera de Lares', ms: 3000 }, T('GRITO DE LARES', '#ffffff', 'gold'), { icon: 'Pava', ms: 1500 }, { anim: 'Bandera de Lares', ms: 2000 }, T('1868', '#ff3b3b', 'gold') ] },
+  { name: 'Fiestas Patronales', season: 'Todo el año', scenes: [
+    T('FIESTAS PATRONALES', '#ffd23f', 'confetti'), { icon: 'Pinchos', ms: 1300 }, { icon: 'Piragua', ms: 1300 }, { anim: 'Confeti', ms: 1500 },
+    { anim: 'Pandero de plena', ms: 1500 }, T('WEPA!', '#ff5bc8', 'confetti') ] },
+  { name: 'Plena', season: 'Todo el año', scenes: [
+    { anim: 'Pandero de plena', ms: 2500 }, { icon: 'Güiro', ms: 1200 }, T('PLENA', '#ffd23f', 'confetti'), { anim: 'Pandero de plena', ms: 2000 },
+    { icon: 'Maracas', ms: 1200 }, T('A BAILAR', '#ff5bc8', 'confetti') ] },
+  { name: 'Comida Boricua', season: 'Todo el año', scenes: [
+    { icon: 'Mofongo', ms: 1400 }, { anim: 'Caldero hirviendo', ms: 2000 }, { icon: 'Tostones', ms: 1400 }, { icon: 'Lechón', ms: 1400 },
+    { icon: 'Pinchos', ms: 1200 }, { icon: 'Coco frío', ms: 1200 }, T('BUEN PROVECHO', '#ffd23f', 'xmas') ] },
+  { name: 'Verano en Rincón', season: 'Verano · jun a ago', key: 'verano', scenes: [
+    { anim: 'Ola de Rincón', ms: 3000 }, { anim: 'Palma con brisa', ms: 2000 }, { icon: 'Coco frío', ms: 1300 }, T('RINCON', '#ffd23f', 'sea'), { anim: 'Faro de Rincón', ms: 2500 } ] },
+  { name: 'Mi Isla 100 x 35', season: 'Todo el año', scenes: [
+    { anim: 'Mapa brillando', ms: 3000 }, T('100 X 35', '#ffffff', 'sea'), { anim: 'Coquí cantando', ms: 2000 }, { icon: 'Flor de maga', ms: 1300 }, T('MI ISLA', '#ff3b3b', 'flag') ] },
+  { name: 'Amor Boricua', season: '14 de febrero', key: 'amor', scenes: [
+    { anim: 'Corazón boricua', ms: 2500 }, { icon: 'Flor de maga', ms: 1500 }, T('TE QUIERO MI ISLA', '#ff5bc8', 'flag'), { anim: 'Corazón boricua', ms: 1500 } ] },
+  { name: 'Día de las Madres', season: 'Mayo', key: 'madres', scenes: [
+    { icon: 'Flor de maga', ms: 1500 }, { anim: 'Latido', ms: 2000 }, T('FELIZ DIA MAMA', '#ff5bc8', 'confetti'), { anim: 'Flamboyán florecido', ms: 2500 } ] },
+  { name: 'Festival del Café', season: 'Febrero · Yauco', key: 'cafe', scenes: [
+    { anim: 'Café humeante', ms: 2500 }, { icon: 'Pava', ms: 1500 }, T('CAFE DE YAUCO', '#ffd23f', 'leaf'), { anim: 'Sol taíno girando', ms: 2000 }, { anim: 'Café humeante', ms: 1500 } ] },
+  { name: 'Herencia Taína', season: 'Noviembre · Jayuya', scenes: [
+    { anim: 'Sol taíno girando', ms: 2500 }, { icon: 'Petroglifo', ms: 1500 }, { icon: 'Cemí', ms: 1500 }, T('BORIKEN', '#ff8c1a', 'gold'), { anim: 'Coquí cantando', ms: 2000 } ] }
 ];
 for (const st of STORIES) {
   let acc = 0;
@@ -864,9 +1016,14 @@ function seasonalKey(d = new Date()) {
   if ((m === 12 && day === 31) || (m === 1 && day === 1)) return 'despedida';
   if (m === 1 && day <= 8) return 'reyes';
   if (m === 1) return 'sanse';
+  if (m === 2 && day >= 10 && day <= 14) return 'amor';
   if (m === 2) return 'carnaval';
+  if (m === 5 && day <= 14) return 'madres';
   if (m === 6 && day >= 10 && day <= 24) return 'sanjuan';
-  if ((m === 11 && day >= 15) || m === 12) return 'navidad';
+  if ((m === 6 && day > 24) || m === 7 || m === 8) return 'verano';
+  if (m === 9 && day >= 16 && day <= 24) return 'lares';
+  if (m === 11 && day >= 14 && day <= 20) return 'prq';
+  if ((m === 11 && day > 20) || m === 12) return 'navidad';
   return null;
 }
 const SEASON = seasonalKey();
@@ -1336,6 +1493,8 @@ document.querySelector('nav').onclick = e => { const b = e.target.closest('butto
 
 for (const [name, dur, fn] of PR_ANIMS) items.push({ id: 'p-' + name, name, dur, cat: 'pr', frames: fn() });
 items.push({ id: 'q-Bandera', name: 'Bandera', dur: 1000, cat: 'pr', frames: [flagFrame(3)] });
+items.push({ id: 'q-Lares', name: 'Bandera Lares', dur: 1000, cat: 'pr', frames: [flagWave(laresColor, 3)] });
+items.push({ id: 'q-Corazon', name: 'Corazón boricua fijo', dur: 1000, cat: 'pr', frames: [heartFlag(1)] });
 for (const [name, rows] of Object.entries(PR_ICONS)) items.push({ id: 'q-' + name, name, dur: 1000, cat: 'pr', frames: [sprite(rows)] });
 for (const [name, dur, fn] of ANIMS) items.push({ id: 'a-' + name, name, dur, cat: 'anim', frames: fn() });
 for (const [name, rows] of Object.entries(ICONS)) items.push({ id: 'i-' + name, name, dur: 1000, cat: 'icon', frames: [sprite(rows)] });
