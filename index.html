@@ -5,6 +5,9 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0d0f12">
 <title>Matrix Control</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Silkscreen&family=Inter:wght@400;500;600&display=swap">
@@ -1983,6 +1986,7 @@ showPreview(items[0].frames[0]);
 
 if (/[?&]debug/.test(location.search)) window.__mxc = { storyFrame, STORIES, STORY_BY_ID };
 if (!navigator.bluetooth) $('noBt').hidden = false;
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 window.addEventListener('pagehide', () => { try { device && device.gatt.disconnect(); } catch {} });
 })();
 </script>
