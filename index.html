@@ -69,8 +69,9 @@ h2 { font: 400 12px/1 var(--font-display); letter-spacing: .08em; color: var(--m
 
 .banner { margin-top: 14px; padding: 12px 14px; border: 1px solid var(--bad); border-radius: 10px; background: color-mix(in srgb, var(--bad) 10%, transparent); }
 
-nav { display: flex; gap: 4px; margin: 16px 0 12px; }
-nav button { flex: 1 1 0; min-width: 0; font-size: 13px; padding-inline: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+nav { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 5px; margin: 16px 0 12px; }
+@media (max-width: 520px) { nav { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+nav button { min-width: 0; font-size: 13.5px; padding-inline: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 nav button[aria-selected="true"] { background: var(--fg); color: var(--bg); border-color: var(--fg); font-weight: 600; }
 
 section.panel { display: grid; gap: 14px; }
@@ -127,6 +128,20 @@ input[type="checkbox"] { width: 20px; height: 20px; accent-color: var(--accent);
 .swatches button { width: 34px; height: 34px; min-height: 34px; padding: 0; border-radius: 50%; border: 2px solid var(--line); }
 .swatches button[aria-pressed="true"] { border-color: var(--fg); }
 
+/* stories */
+.story-player { justify-items: center; }
+.bars { display: flex; gap: 3px; width: 100%; max-width: 300px; }
+.bars span { height: 4px; background: var(--line); border-radius: 2px; overflow: hidden; min-width: 4px; }
+.bars i { display: block; height: 100%; width: 0; background: var(--fg); }
+#storyLed { width: min(260px, 72vw); height: auto; aspect-ratio: 1; }
+.story-title { text-align: center; display: grid; gap: 4px; }
+.story-list { display: grid; gap: 8px; }
+.story { display: grid; grid-template-columns: 56px 1fr auto; gap: 12px; align-items: center; text-align: left; padding: 8px 12px 8px 8px; }
+.story canvas { width: 56px; height: 56px; image-rendering: pixelated; border-radius: 8px; background: #050607; display: block; }
+.story-name { font-weight: 600; }
+.story[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.chip { font-size: 11px; font-weight: 600; background: var(--accent); color: var(--accent-ink); border-radius: 999px; padding: 3px 9px; white-space: nowrap; }
+
 #log { font: 12px/1.5 var(--font-mono); color: var(--muted); background: var(--bg); border-radius: 8px; padding: 10px; max-height: 220px; overflow: auto; white-space: pre-wrap; word-break: break-all; margin: 0; }
 details summary { cursor: pointer; color: var(--muted); }
 .live-on { background: var(--bad) !important; color: #fff !important; border-color: var(--bad) !important; }
@@ -154,6 +169,7 @@ details summary { cursor: pointer; color: var(--muted); }
 
 <nav role="tablist">
   <button role="tab" data-tab="gal" aria-selected="true">Galería</button>
+  <button role="tab" data-tab="story" aria-selected="false">Historias</button>
   <button role="tab" data-tab="img" aria-selected="false">Convertir</button>
   <button role="tab" data-tab="draw" aria-selected="false">Dibujar</button>
   <button role="tab" data-tab="text" aria-selected="false">Texto</button>
@@ -185,10 +201,29 @@ details summary { cursor: pointer; color: var(--muted); }
   <h2>Mis imágenes</h2>
   <div class="tiles" id="tilesMine"></div>
   <div class="empty" id="mineEmpty">Aquí aparecen las imágenes que conviertas o dibujes y guardes con "Guardar en galería".</div>
+  <h2>Puerto Rico</h2>
+  <div class="tiles" id="tilesPR"></div>
   <h2>Animaciones</h2>
   <div class="tiles" id="tilesAnim"></div>
   <h2>Íconos</h2>
   <div class="tiles" id="tilesIcon"></div>
+</section>
+
+<!-- STORIES -->
+<section class="panel" id="tab-story" hidden>
+  <div class="card story-player">
+    <div class="bars" id="storyBars"></div>
+    <canvas id="storyLed" class="led" width="320" height="320" aria-label="Vista previa de la historia"></canvas>
+    <div class="story-title">
+      <div class="sel-name" id="storyName"></div>
+      <div class="sel-meta" id="storyMeta"></div>
+    </div>
+    <label class="check"><input type="checkbox" id="storyLoop"> Repetir en la pantalla</label>
+    <button class="primary" id="btnPlayStory" style="width:100%">Reproducir en la pantalla</button>
+    <p class="hint">La historia se transmite en vivo, así que mantén la página abierta mientras se ve. Para que se vea más fluida, baja la "Pausa entre paquetes" en Ajustes.</p>
+  </div>
+  <h2>Historias de Puerto Rico</h2>
+  <div class="story-list" id="storyList"></div>
 </section>
 
 <!-- CONVERT -->
@@ -508,9 +543,12 @@ async function startLive(btn, nextFrame) {
   const my = ++liveToken; liveBtn = btn;
   btn.dataset.label = btn.dataset.label || btn.textContent;
   btn.classList.add('live-on'); btn.textContent = 'Detener';
+  const tStart = performance.now();
   try {
     while (my === liveToken && chr) {
-      const { rgba, ms } = nextFrame();
+      const nf = nextFrame(performance.now() - tStart);
+      if (!nf) { stopLive(); setStatus('Historia terminada', 'on'); break; }
+      const { rgba, ms } = nf;
       const t0 = performance.now();
       showPreview(rgba);
       await job(() => seqStatic(toDevice(rgba), false));
@@ -524,7 +562,8 @@ const liveFrames = (btn, frames, dur) => { let i = 0; startLive(btn, () => ({ rg
 /* ================= built-in gallery: icons ================= */
 const PAL = {
   r: '#ff2d4a', R: '#a3122a', p: '#ff8fa3', o: '#ff8c1a', y: '#ffd23f', Y: '#d99a00', g: '#3ddc6a', G: '#1d8a3a',
-  b: '#3b8bff', B: '#1b3f99', c: '#5fe1ff', v: '#a35bff', m: '#ff5bc8', w: '#ffffff', s: '#7d8796', n: '#9b6331', N: '#5a3516', k: '#000000'
+  b: '#3b8bff', B: '#1b3f99', c: '#5fe1ff', v: '#a35bff', m: '#ff5bc8', w: '#ffffff', s: '#7d8796', n: '#9b6331', N: '#5a3516', k: '#000000',
+  u: '#36b6e8', U: '#0b4f8a', e: '#f0d39a', f: '#ff4a1c', l: '#8be04e', a: '#e8c27a', A: '#b38a45', z: '#2e63d6'
 };
 const PALRGB = Object.fromEntries(Object.entries(PAL).map(([k, v]) => [k, hexToRgb(v)]));
 function sprite(rows) {
@@ -642,6 +681,264 @@ const ANIMS = [
   ['Guiño', 160, () => { const o = sprite(smileOpen), c = sprite(smileBlink); return [o, o, o, o, o, o, o, c, o, o, c, o]; }]
 ];
 
+/* ================= Puerto Rico: icons ================= */
+const PR_ICONS = {
+  'Coquí': ['', '', '...yy......yy', '..yNNy....yNNy', '..yNNynnnnyNNy', '...yynnnnnnyy', '...nnnnnnnnnn', '..nnnnnnnnnnnn', '..nnNnnnnnnNnn', '...nnnnnnnnnn', '..nNnnnnnnnnNn', '.nn.nnnnnnnn.nn', 'nn..nn.nn.nn..nn', 'n..nnn....nnn..n', '..nn........nn'],
+  'Flamboyán': ['', '..ff.fff..fff', '.ffffffoffffff', 'fffoffffffffofff', 'ffffffffoffffff', '.fffffffffffff', '..ffGffffffGff', '...GGG.nn.GGG', '.......nn', '......nn', '......nn', '.......nn', '.......nn', '......nnnn', 'llllllllllllllll', 'GGGGGGGGGGGGGGGG'],
+  'Garita': ['', '.......a', '......aaa', '....aaaaaaa', '...aaaaaaaaa', '...AAAAAAAAA', '....aaaaaaa', '....aakkkaa', '....aakkkaa', '....aaaaaaa', '....aaaaaaa', '...AAAAAAAAA', '...aaaaaaaaa', '..aaaaaaaaaaa', 'uuaaaaaaaaaaaaaa', 'UUUUUUUUUUUUUUUU'],
+  'Vejigante': ['y.....r..r.....y', 'yy...rr..rr...yy', '.yy.rrr..rrr.yy', '..yyrrr..rrryy', '...yyrrrrrryy', '...rrrrrrrrrr', '..rrwwrrrrwwrr', '..rwkkwrrwkkwr', '..rrwwrrrrwwrr', '..ryrrryyrrryr', '..rrrrrrrrrrrr', '...rwkwkwkwkr', '...rkwkwkwkwr', '....rrrrrrrr', '.....yryryr'],
+  'Pava': ['', '', '', '', '......yyyy', '.....yyyyyy', '.....yyyyyy', '....yyyyyyyy', '....NNNNNNNN', '..yyyyyyyyyyyy', 'yyyyyyyyyyyyyyyy', '.YYyyyyyyyyyyYY', '...YYYYYYYYYY'],
+  'Cuatro': ['.......NN', '.......NN', '......NwwN', '.......nn', '.......nn', '.......nn', '.......nn', '.....nnnnnn', '....nnnnnnnn', '.....nnwwnn', '....nnnnnnnn', '...nnnnkknnnn', '...nnnkkkknnn', '...nnnnkknnnn', '....nnnnnnnn', '.....nnnnnn'],
+  'Güiro': ['', '.....eeeee', '....eNeNeNe', '...eNeNeNeNe', '...eNeNeNeNee', '...eNeNeNeNee', '...eNeNeNeNee', '...eNeNeNeNee', '...eNeNeNeNee', '...eNeNeNeNe', '....eeeeeee', '.....eeeee', '......ss', '.....ssss'],
+  'Maracas': ['', '..rrr......yyy', '.rrrrr....yyyyy', '.ryrrr....yyryy', '.rrrrr....yyyyy', '..rrr......yyy', '...n........n', '...n........n', '....n......n', '....n......n', '.....n....n', '.....n....n'],
+  'Playa': ['...........yy', '..GG.GG....yy', '.GggGggG', 'GG.gGg.GG', 'G..nGG..G', '....n', '....n', '.....n', '.....n', '.....n', '.....n', '....nnn', 'eeeeeeeeeeeeeeee', 'eeeeeeeeeeuuuuuu', 'uuuuuuuuuuuuuuuu', 'UUUUUUUUUUUUUUUU'],
+  'Piragua': ['.......rrr', '......rrrrr', '.....rrrrggg', '....rrrrrgggg', '....rrrrggggg', '...wwwwwwwwwww', '....wuwuwuwuw', '....wwwwwwwww', '.....wuwuwuw', '.....wwwwwww', '......wuwuw', '......wwwww', '.......www'],
+  'Sol taíno': ['.......o', '...o...o...o', '....o..o..o', '......ooo', '.o...ooooo...o', '..o.oNoooNo.o', '....ooooooo', 'ooo.ooooooo.ooo', '....ooNNNoo', '..o.ooooooo.o', '.o...ooooo...o', '......ooo', '....o..o..o', '...o...o...o', '.......o'],
+  'Cotorra': ['', '......ggg', '.....rgggg', '....rggwkgy', '....gggggyy', '....ggggggy', '...gggggggg', '...ggggbbgg', '..ggggbbbgg', '..gggggbbgg', '..ggggggggg', '...gggggggg', '....ggggggg', '.....gggggg', '......y..y', '.....nnnnnnnn'],
+  'Corona': ['', '', '', '..y....y....y', '..yy..yyy..yy', '..yyy.yry.yyy', '..yyyyyyyyyyy', '..yyyyyyyyyyy', '..yryybyyyryy', '..yyyyyyyyyyy', '..YYYYYYYYYYY'],
+  'Barril de bomba': ['', '...wwwwwwwwww', '..wwwwwwwwwwww', '..nNnnnnnnnnNn', '..nnnnnnnnnnnn', '..rrrrrrrrrrrr', '..nnnnnnnnnnnn', '..nnnnnnnnnnnn', '..yyyyyyyyyyyy', '..nnnnnnnnnnnn', '..nnnnnnnnnnnn', '..rrrrrrrrrrrr', '..nnnnnnnnnnnn', '...NNNNNNNNNN'],
+  'Pastel': ['', '', '', '', '..GGGGGGGGGGGG', '..GgggggwgggggG', '..GgggggwggggG', '..wwwwwwwwwwwww', '..GgggggwggggG', '..GgggggwgggggG', '..GGGGGGGGGGGG'],
+  'Coquito': ['.......ss', '.......ss', '......wwww', '......wwww', '.....wwwwww', '....wwwwwwww', '....wwwwwwww', '....wrrrrrrw', '....wrwwwwrw', '....wrrrrrrw', '....wwwwwwww', '....wwwwwwww', '....wwwwwwww', '.....wwwwww'],
+  'Caja de yerba': ['', '', '', '...g.g..g.g.g', '..gGg.gGgg.gg', '..lgGglggGglg', '.nnnnnnnnnnnnnn', '.nNNNNNNNNNNNNn', '.nnnnnnnnnnnnnn', '.nNnnnnnnnnnnNn', '.nnnnnnnnnnnnnn', '.nNnnnnnnnnnnNn', '.nnnnnnnnnnnnnn', '.NNNNNNNNNNNNNN']
+};
+
+/* ================= Puerto Rico: animations ================= */
+const blank = () => { const f = new Uint8ClampedArray(PX); for (let i = 3; i < PX; i += 4) f[i] = 255; return f; };
+const setc = (f, x, y, c) => { x = Math.round(x); y = Math.round(y); if (x < 0 || y < 0 || x >= N || y >= N) return; const i = (y * N + x) * 4; f[i] = c[0]; f[i + 1] = c[1]; f[i + 2] = c[2]; };
+function flagFrame(t) {
+  const f = blank();
+  for (let x = 0; x < N; x++) {
+    const ph = x / 2.6 - t / 12 * 6.283, off = Math.round(Math.sin(ph) * 1.2), shade = .78 + .22 * Math.cos(ph);
+    for (let yy = 0; yy < 11; yy++) {
+      let c = Math.min(4, Math.floor(yy * 5 / 11)) % 2 ? [255, 255, 255] : [230, 30, 50];
+      if (x <= 7 - Math.abs(yy - 5) * 7 / 5.5) c = [40, 90, 220];
+      if ((yy === 5 && x >= 1 && x <= 3) || (x === 2 && (yy === 4 || yy === 6))) c = [255, 255, 255];
+      setc(f, x, yy + 3 + off, c.map(v => v * shade));
+    }
+  }
+  return f;
+}
+function animBio() {
+  const R = rng(5), sp = Array.from({ length: 26 }, () => ({ x: Math.floor(R() * N), y: 8 + Math.floor(R() * 8), p: R() * 6.28, s: 1 + Math.floor(R() * 2) }));
+  return Array.from({ length: 16 }, (_, t) => {
+    const f = blank();
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) setc(f, x, y, y < 7 ? [3, 5, 26] : y === 7 ? [0, 30, 70] : [0, 10 + (y - 7) * 2, 38]);
+    for (const [x, y] of [[2, 1], [6, 3], [9, 0], [4, 5], [14, 4]]) setc(f, x, y, [110, 110, 150]);
+    for (const [x, y] of [[11, 1], [12, 1], [11, 2], [12, 2]]) setc(f, x, y, [255, 250, 220]);
+    for (const s of sp) { const v = Math.max(0, Math.sin(s.p + t / 16 * 6.283 * s.s)); if (v > .1) setc(f, s.x, s.y, [40 * v, 210 * v, 255 * v]); }
+    return f;
+  });
+}
+function animFireworks() {
+  const bursts = [{ x: 4, y: 5, t0: 0, h: 0 }, { x: 11, y: 4, t0: 8, h: 50 }, { x: 8, y: 8, t0: 15, h: 210 }];
+  return Array.from({ length: 24 }, (_, t) => {
+    const f = blank();
+    for (const b of bursts) {
+      const lt = (t - b.t0 + 24) % 24;
+      if (lt < 4) setc(f, b.x, 15 - (15 - b.y) * lt / 4, [255, 220, 150]);
+      else if (lt < 12) {
+        const r = (lt - 4) * .9, fade = 1 - (lt - 4) / 8;
+        for (let a = 0; a < 12; a++) { const ang = a / 12 * 6.283; setc(f, b.x + Math.cos(ang) * r, b.y + Math.sin(ang) * r, hsl(b.h + a * 12, 1, .08 + .55 * fade)); }
+      }
+    }
+    return f;
+  });
+}
+function animConfetti() {
+  const R = rng(9), ps = Array.from({ length: 30 }, () => ({ x: Math.floor(R() * N), y: Math.floor(R() * N), v: R() < .5 ? 1 : 2, c: hsl(Math.floor(R() * 6) * 60, 1, .55) }));
+  return Array.from({ length: 16 }, (_, t) => { const f = blank(); for (const p of ps) setc(f, p.x + (Math.sin(t / 2 + p.y) > .6 ? 1 : 0), (p.y + t * p.v) % N, p.c); return f; });
+}
+function animShoot() {
+  const stars = [[1, 2], [5, 1], [12, 3], [14, 9], [3, 11], [9, 13], [7, 6]];
+  return Array.from({ length: 12 }, (_, t) => {
+    const f = blank();
+    for (let i = 0; i < PX; i += 4) { f[i] = 2; f[i + 1] = 4; f[i + 2] = 24; }
+    for (const [x, y] of stars) setc(f, x, y, [90, 90, 130]);
+    const hx = t * 1.6 - 1, hy = t * .9;
+    for (let k = 4; k >= 0; k--) setc(f, hx - k * 1.6, hy - k * .9, k ? [255 * (1 - k / 5), 220 * (1 - k / 5), 120 * (1 - k / 5)] : [255, 255, 220]);
+    return f;
+  });
+}
+function animSanJuan() {
+  return Array.from({ length: 16 }, (_, t) => {
+    const f = blank();
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      let c = y < 10 ? [6, 8, 40] : [0, 40 + ((x + y * 2 + t) % 8 < 3 ? 60 : 0), 110 + ((x + t) % 6 < 2 ? 50 : 0)];
+      if (Math.hypot(x - 8, y - 4) <= 3) c = [255, 245, 200];
+      if (y >= 10 && Math.abs(x - 8) <= 1 && (y + t) % 2 === 0) c = [210, 200, 150];
+      setc(f, x, y, c);
+    }
+    return f;
+  });
+}
+const DIG = { 1: ['.#.', '##.', '.#.', '.#.', '###'], 2: ['##.', '..#', '.#.', '#..', '###'], 3: ['##.', '..#', '.#.', '..#', '##.'], 4: ['#.#', '#.#', '###', '..#', '..#'], 5: ['###', '#..', '##.', '..#', '##.'], 6: ['.##', '#..', '###', '#.#', '###'], 7: ['###', '..#', '.#.', '.#.', '.#.'] };
+function animCount() {
+  const frames = [];
+  for (let d = 1; d <= 7; d++) for (let h = 0; h < 2; h++) {
+    const t = (d - 1) * 2 + h, f = blank();
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) setc(f, x, y, y < 11 ? [4, 6, 34] : [0, 60 + ((x + t) % 4 < 2 ? 70 : 0), 150]);
+    DIG[d].forEach((row, ry) => [...row].forEach((ch, rx) => { if (ch === '#') for (let a = 0; a < 2; a++) for (let b = 0; b < 2; b++) setc(f, 5 + rx * 2 + a, ry * 2 + b, [255, 220, 80]); }));
+    frames.push(f);
+  }
+  return frames;
+}
+function animYunque() {
+  const R = rng(13), canopy = Array.from({ length: N * 5 }, () => R()), drops = Array.from({ length: 14 }, () => ({ x: Math.floor(R() * N), y: Math.floor(R() * N) }));
+  return Array.from({ length: 16 }, (_, t) => {
+    const f = blank();
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      let c = [4, 24, 10];
+      if (y < 4 || (y === 4 && canopy[x] > .4)) c = canopy[y * N + x] > .5 ? [30, 140, 60] : [20, 100, 40];
+      if (y >= 14) c = [30, 80, 20];
+      setc(f, x, y, c);
+    }
+    for (const d of drops) { const y = (d.y + t) % N; if (y > 4 && y < 14) setc(f, d.x, y, [120, 190, 255]); }
+    return f;
+  });
+}
+function animVeji() {
+  return [['r', 'y'], ['m', 'c'], ['v', 'y'], ['g', 'r'], ['b', 'o'], ['o', 'm']].map(([A, B]) =>
+    sprite(PR_ICONS['Vejigante'].map(row => row.replace(/r/g, '1').replace(/y/g, '2').replace(/1/g, A).replace(/2/g, B))));
+}
+function animBomba() {
+  const base = sprite(PR_ICONS['Barril de bomba']);
+  return Array.from({ length: 8 }, (_, t) => {
+    const beat = t % 4 === 0, f = blank();
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const sy = beat ? y - 1 : y; if (sy < 0) continue; const i = (sy * N + x) * 4; setc(f, x, y, [base[i], base[i + 1], base[i + 2]]); }
+    if (t % 4 < 2) for (const [x, y] of [[0, 3], [1, 2], [15, 3], [14, 2], [0, 7], [15, 7]]) setc(f, x, y, [255, 210, 63]);
+    return f;
+  });
+}
+const PR_ANIMS = [
+  ['Bandera ondeando', 90, () => Array.from({ length: 12 }, (_, t) => flagFrame(t))],
+  ['Bahía bioluminiscente', 100, animBio],
+  ['Fuegos artificiales', 80, animFireworks],
+  ['Confeti', 80, animConfetti],
+  ['Estrella fugaz', 80, animShoot],
+  ['Noche de San Juan', 120, animSanJuan],
+  ['7 al mar', 200, animCount],
+  ['Lluvia en El Yunque', 90, animYunque],
+  ['Vejigante de colores', 300, animVeji],
+  ['Bomba', 110, animBomba]
+];
+
+/* ================= stories ================= */
+const now0 = new Date();
+const NEXT_YEAR = now0.getMonth() >= 10 ? now0.getFullYear() + 1 : now0.getFullYear();
+const T = (text, color, deco) => ({ text, color, bg: '#000000', deco });
+const STORIES = [
+  { name: 'Navidad Boricua', season: 'Navidad · nov a ene', key: 'navidad', scenes: [
+    T('PARRANDA', '#ffd23f', 'xmas'), { icon: 'Cuatro', ms: 1200 }, { icon: 'Güiro', ms: 1200 }, { icon: 'Maracas', ms: 1200 },
+    { icon: 'Pastel', ms: 1200 }, { icon: 'Coquito', ms: 1200 }, { anim: 'Estrellas', ms: 1500 }, T('FELIZ NAVIDAD', '#ff3b3b', 'xmas') ] },
+  { name: 'Despedida de Año', season: '31 de diciembre', key: 'despedida', scenes: [
+    { anim: 'Fuegos artificiales', ms: 4000 }, T('FELIZ ' + NEXT_YEAR, '#ffd23f', 'gold'), { anim: 'Bandera ondeando', ms: 2000 }, { anim: 'Fuegos artificiales', ms: 2000 } ] },
+  { name: 'Día de Reyes', season: '6 de enero', key: 'reyes', scenes: [
+    { icon: 'Corona', ms: 1500 }, T('REYES', '#ffd23f', 'gold'), { icon: 'Caja de yerba', ms: 1800 }, { anim: 'Estrella fugaz', ms: 2000 },
+    T('6 DE ENERO', '#ffffff', 'gold'), { icon: 'Corona', ms: 1200 } ] },
+  { name: 'Calle San Sebastián', season: 'Enero · SanSe', key: 'sanse', scenes: [
+    T('SANSE', '#ff5bc8', 'confetti'), { anim: 'Bomba', ms: 2000 }, { anim: 'Confeti', ms: 2000 }, { icon: 'Maracas', ms: 1200 },
+    { anim: 'Bandera ondeando', ms: 2000 }, T('WEPA!', '#ffd23f', 'confetti') ] },
+  { name: 'Carnaval de Ponce', season: 'Febrero', key: 'carnaval', scenes: [
+    { icon: 'Vejigante', ms: 1500 }, { anim: 'Confeti', ms: 2000 }, { anim: 'Vejigante de colores', ms: 2400 },
+    T('VEJIGANTE', '#ffd23f', 'confetti'), T('PONCE', '#ff3b3b', 'confetti') ] },
+  { name: 'Noche de San Juan', season: '23 de junio', key: 'sanjuan', scenes: [
+    { anim: 'Noche de San Juan', ms: 3000 }, T('NOCHE DE SAN JUAN', '#ffe9a8', 'sea'), { anim: '7 al mar', ms: 2800 }, { anim: 'Noche de San Juan', ms: 1500 } ] },
+  { name: 'Isla del Encanto', season: 'Todo el año', scenes: [
+    { anim: 'Bandera ondeando', ms: 3000 }, { icon: 'Coquí', ms: 1500 }, T('COQUI', '#ffd23f', 'leaf'),
+    { icon: 'Flamboyán', ms: 1500 }, { icon: 'Playa', ms: 1500 }, T('PUERTO RICO', '#ffffff', 'flag') ] },
+  { name: 'Bahía Bioluminiscente', season: 'Todo el año', scenes: [
+    { anim: 'Bahía bioluminiscente', ms: 4000 }, T('BAHIA BIOLUMINISCENTE', '#5fe1ff', 'sea'), { anim: 'Bahía bioluminiscente', ms: 2000 } ] },
+  { name: 'El Yunque', season: 'Todo el año', scenes: [
+    { anim: 'Lluvia en El Yunque', ms: 3000 }, { icon: 'Cotorra', ms: 1500 }, { icon: 'Coquí', ms: 1500 }, T('EL YUNQUE', '#3ddc6a', 'leaf'), { icon: 'Sol taíno', ms: 1500 } ] },
+  { name: 'Viejo San Juan', season: 'Todo el año', scenes: [
+    { icon: 'Garita', ms: 2000 }, T('VIEJO SAN JUAN', '#5fe1ff', 'cobble'), { icon: 'Piragua', ms: 1500 }, { icon: 'Playa', ms: 1500 },
+    { icon: 'Pava', ms: 1500 }, T('WEPA!', '#ffd23f', 'flag') ] }
+];
+for (const st of STORIES) {
+  let acc = 0;
+  for (const sc of st.scenes) { if (sc.text && !sc.ms) sc.ms = (sc.text.length * 6 + N) * 45 + 300; sc.start = acc; acc += sc.ms; }
+  st.total = acc;
+}
+function seasonalKey(d = new Date()) {
+  const m = d.getMonth() + 1, day = d.getDate();
+  if ((m === 12 && day === 31) || (m === 1 && day === 1)) return 'despedida';
+  if (m === 1 && day <= 8) return 'reyes';
+  if (m === 1) return 'sanse';
+  if (m === 2) return 'carnaval';
+  if (m === 6 && day >= 10 && day <= 24) return 'sanjuan';
+  if ((m === 11 && day >= 15) || m === 12) return 'navidad';
+  return null;
+}
+const SEASON = seasonalKey();
+let NAME_MAP = {};
+function deco(f, kind, lt) {
+  const s = Math.floor(lt / 150);
+  for (let x = 0; x < N; x++) {
+    let top = null, bot = null;
+    switch (kind) {
+      case 'flag': top = bot = ((x + s) >> 1) % 2 ? [255, 255, 255] : [230, 30, 50]; break;
+      case 'xmas': top = bot = (x + s) % 4 === 0 ? [255, 40, 40] : (x + s) % 4 === 2 ? [40, 220, 90] : null; break;
+      case 'gold': top = bot = (x * 7 + s) % 5 === 0 ? [255, 210, 63] : null; break;
+      case 'confetti': top = (x * 5 + s) % 3 === 0 ? hsl(x * 47 + s * 30, 1, .55) : null; bot = (x * 3 + s) % 3 === 0 ? hsl(x * 31 + s * 50, 1, .55) : null; break;
+      case 'sea': bot = (x + s) % 6 < 3 ? [40, 150, 230] : [10, 70, 160]; if ((x + s + 3) % 6 < 2) setc(f, x, 14, [40, 150, 230]); break;
+      case 'cobble': bot = x % 3 === 0 ? [20, 40, 90] : [60, 100, 190]; break;
+      case 'leaf': top = (x + s) % 3 ? [30, 140, 60] : [20, 90, 40]; bot = [20, 90, 40]; break;
+    }
+    if (top) setc(f, x, 0, top);
+    if (bot) setc(f, x, 15, bot);
+  }
+}
+function storyFrame(st, t) {
+  t = Math.max(0, Math.min(st.total - 1, t));
+  let sc = st.scenes[st.scenes.length - 1];
+  for (const s of st.scenes) if (t < s.start + s.ms) { sc = s; break; }
+  const lt = t - sc.start;
+  if (sc.text) {
+    if (!sc.r || sc.rf !== fontReady) { sc.r = rasterText(sc.text, 8, sc.color, sc.bg, true); sc.rf = fontReady; }
+    const p = Math.min(1, lt / Math.max(1, sc.ms - 300));
+    const f = windowAt(sc.r.canvas, Math.round(p * (sc.r.ink + N)) - N, sc.bg);
+    if (sc.deco) deco(f, sc.deco, lt);
+    return f;
+  }
+  if (sc.anim) { const a = NAME_MAP[sc.anim]; return a.frames[Math.floor(lt / a.dur) % a.frames.length]; }
+  const src = NAME_MAP[sc.icon].frames[0], k = Math.min(1, lt / 200);
+  return k >= 1 ? src : src.map((v, i) => i % 4 === 3 ? 255 : v * k);
+}
+let curStory = null, storyT0 = performance.now();
+const storyTiles = [];
+function buildStories() {
+  const list = $('storyList'); list.textContent = ''; storyTiles.length = 0;
+  const ordered = [...STORIES].sort((a, b) => (b.key === SEASON) - (a.key === SEASON));
+  for (const st of ordered) {
+    const b = document.createElement('button'); b.className = 'story'; b.setAttribute('aria-pressed', 'false');
+    const cv = mk(), info = document.createElement('div'), nm = document.createElement('div'), mt = document.createElement('div');
+    nm.className = 'story-name'; nm.textContent = st.name;
+    mt.className = 'sel-meta'; mt.textContent = `${Math.round(st.total / 1000)} s · ${st.season}`;
+    info.append(nm, mt); b.append(cv, info);
+    if (st.key && st.key === SEASON) { const ch = document.createElement('span'); ch.className = 'chip'; ch.textContent = 'De temporada'; b.append(ch); }
+    b.onclick = () => selectStory(st);
+    list.appendChild(b); storyTiles.push({ st, cv, b });
+  }
+  return ordered[0];
+}
+function selectStory(st) {
+  if (liveBtn === $('btnPlayStory')) stopLive();
+  curStory = st; storyT0 = performance.now();
+  $('storyName').textContent = st.name;
+  $('storyMeta').textContent = `${(st.total / 1000).toFixed(1)} s · ${st.scenes.length} escenas · ${st.season}`;
+  const bars = $('storyBars'); bars.textContent = '';
+  for (const sc of st.scenes) { const s = document.createElement('span'); s.style.flex = sc.ms + ' 1 0'; s.appendChild(document.createElement('i')); bars.appendChild(s); }
+  for (const t of storyTiles) t.b.setAttribute('aria-pressed', t.st === st);
+}
+$('btnPlayStory').onclick = () => {
+  const st = curStory;
+  if (liveBtn !== $('btnPlayStory')) storyT0 = performance.now();
+  startLive($('btnPlayStory'), el => {
+    if (el >= st.total) { if (!$('storyLoop').checked) return null; el %= st.total; }
+    return { rgba: storyFrame(st, el), ms: 0 };
+  });
+};
+
 /* ================= gallery model ================= */
 const items = [];
 let mine = [];
@@ -676,9 +973,10 @@ function tileFor(it, container) {
 }
 function buildGallery() {
   tiles.length = 0;
-  for (const id of ['tilesMine', 'tilesAnim', 'tilesIcon']) $(id).textContent = '';
+  for (const id of ['tilesMine', 'tilesPR', 'tilesAnim', 'tilesIcon']) $(id).textContent = '';
   mine.forEach(it => tileFor(it, $('tilesMine')));
   $('mineEmpty').hidden = mine.length > 0;
+  items.filter(i => i.cat === 'pr').forEach(it => tileFor(it, $('tilesPR')));
   items.filter(i => i.cat === 'anim').forEach(it => tileFor(it, $('tilesAnim')));
   items.filter(i => i.cat === 'icon').forEach(it => tileFor(it, $('tilesIcon')));
   markSelected();
@@ -714,6 +1012,13 @@ setInterval(() => {
       if (f !== t.f) { t.f = f; putPix(t.cv, t.it.frames[f]); }
     }
     if (selected && selected.frames.length > 1) drawLED($('selLed'), selected.frames[Math.floor(now / selected.dur) % selected.frames.length]);
+  }
+  if (!$('tab-story').hidden && curStory) {
+    const t = (now - storyT0) % curStory.total;
+    drawLED($('storyLed'), storyFrame(curStory, t));
+    const bars = $('storyBars').children;
+    curStory.scenes.forEach((sc, i) => { if (bars[i]) bars[i].firstChild.style.width = Math.max(0, Math.min(1, (t - sc.start) / sc.ms)) * 100 + '%'; });
+    for (const s of storyTiles) putPix(s.cv, storyFrame(s.st, now % s.st.total));
   }
   if (!$('tab-img').hidden && convItem && convItem.frames.length > 1) drawLED($('convLed'), convItem.frames[Math.floor(now / convItem.dur) % convItem.frames.length]);
 }, 50);
@@ -957,15 +1262,15 @@ function splitLines(text, ctx) {
   for (let i = 1; i < words.length; i++) { const a = words.slice(0, i).join(' '), b = words.slice(i).join(' '); const m = Math.max(ctx.measureText(a).width, ctx.measureText(b).width); if (m < bw) { bw = m; best = [a, b]; } }
   return best;
 }
-function rasterText(text, size, color, bg) {
+function rasterText(text, size, color, bg, one = false) {
   const meas = mk(1, 1).getContext('2d'); meas.font = fontFor(size);
-  const lines = size === 8 ? splitLines(text, meas) : [text];
+  const lines = size === 8 && !one ? splitLines(text, meas) : [text];
   const ink = Math.ceil(Math.max(...lines.map(l => meas.measureText(l).width)));
   const width = Math.max(N, ink);
   const c = mk(width, N), ctx = c.getContext('2d', { willReadFrequently: true });
   ctx.font = fontFor(size); ctx.fillStyle = '#fff';
-  if (size === 8) lines.forEach((l, i) => ctx.fillText(l, Math.max(0, Math.floor((width - meas.measureText(l).width) / 2)), 7 + i * 8));
-  else ctx.fillText(text, 0, 13);
+  if (size === 8 && !one) lines.forEach((l, i) => ctx.fillText(l, Math.max(0, Math.floor((width - meas.measureText(l).width) / 2)), 7 + i * 8));
+  else ctx.fillText(text, 0, size === 8 ? 11 : 13);
   const img = ctx.getImageData(0, 0, width, N), d = img.data, fg = hexToRgb(color), bk = hexToRgb(bg);
   for (let i = 0; i < d.length; i += 4) { const col = d[i + 3] > 110 ? fg : bk; d[i] = col[0]; d[i + 1] = col[1]; d[i + 2] = col[2]; d[i + 3] = 255; }
   ctx.putImageData(img, 0, 0);
@@ -1029,10 +1334,15 @@ function openTab(name) {
 }
 document.querySelector('nav').onclick = e => { const b = e.target.closest('button'); if (b) openTab(b.dataset.tab); };
 
+for (const [name, dur, fn] of PR_ANIMS) items.push({ id: 'p-' + name, name, dur, cat: 'pr', frames: fn() });
+items.push({ id: 'q-Bandera', name: 'Bandera', dur: 1000, cat: 'pr', frames: [flagFrame(3)] });
+for (const [name, rows] of Object.entries(PR_ICONS)) items.push({ id: 'q-' + name, name, dur: 1000, cat: 'pr', frames: [sprite(rows)] });
 for (const [name, dur, fn] of ANIMS) items.push({ id: 'a-' + name, name, dur, cat: 'anim', frames: fn() });
 for (const [name, rows] of Object.entries(ICONS)) items.push({ id: 'i-' + name, name, dur: 1000, cat: 'icon', frames: [sprite(rows)] });
+NAME_MAP = Object.fromEntries(items.map(i => [i.name, i]));
 loadMine();
 buildGallery();
+selectStory(buildStories());
 select(items[0]);
 loadIntoDraw(sprite(ICONS['Corazón']));
 showPreview(items[0].frames[0]);
