@@ -636,24 +636,69 @@ async function pxDisconnect() {
   try { await reader.cancel(); } catch {}
   try { reader.releaseLock(); writer.releaseLock(); await port.close(); } catch (e) { log('Pixoo: ' + e.message); }
 }
+let pxAsk = false, pxBusy = false;
+// Abre un puerto y solo lo acepta si contesta como un Pixoo (consulta 0x46)
+async function pxOpen(port) {
+  await port.open({ baudRate: 115200 });
+  const writer = port.writable.getWriter(), reader = port.readable.getReader();
+  let heard = [], found;
+  const answered = new Promise(r => found = r);
+  (async () => { // lee las respuestas y detecta la desconexión
+    try {
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        if (found && value) {
+          heard.push(...value);
+          if (heard.some((x, i) => x === 4 && heard[i + 1] === 0x46 && heard[i + 2] === 0x55)) { found(true); found = null; }
+        }
+      }
+    } catch {}
+    if (pxReader === reader) { pxDisconnect(); setStatus('Pixoo desconectado', 'err'); }
+  })();
+  let ok = false;
+  try {
+    await writer.write(pxPacket(0x46));
+    ok = await Promise.race([answered, sleep(4000).then(() => false)]);
+  } finally {
+    if (!ok) {
+      try { await reader.cancel(); reader.releaseLock(); writer.releaseLock(); await port.close(); } catch {}
+    }
+  }
+  found = null;
+  if (ok) { pxPort = port; pxWriter = writer; pxReader = reader; }
+  return ok;
+}
 async function pxConnect() {
   if (!navigator.serial) { setStatus('Este navegador no puede conectar el Pixoo. Usa Chrome actualizado.', 'err'); return; }
+  if (pxBusy) return;
+  pxBusy = true;
   try {
     setStatus('Buscando Pixoo…');
-    const port = await navigator.serial.requestPort({ filters: [{ bluetoothServiceClassId: SPP }] });
-    await port.open({ baudRate: 115200 });
-    pxPort = port; pxWriter = port.writable.getWriter(); pxReader = port.readable.getReader();
-    const reader = pxReader;
-    (async () => { // vacía las respuestas y detecta la desconexión
-      try { for (;;) { const { done } = await reader.read(); if (done) break; } } catch {}
-      if (pxReader === reader) { pxDisconnect(); setStatus('Pixoo desconectado', 'err'); }
-    })();
+    // Primero el Pixoo ya autorizado: así no vuelve a salir la lista
+    const known = !pxAsk && navigator.serial.getPorts ? await navigator.serial.getPorts() : [];
+    for (const port of known) { try { if (await pxOpen(port)) break; } catch (e) { log('Pixoo: ' + e.message); } }
+    if (!pxPort && known.length) {
+      pxAsk = true;
+      setStatus('No encontré tu Pixoo. Enciéndelo, o toca otra vez para elegirlo', 'err');
+      return;
+    }
+    if (!pxPort) {
+      toast('Elige solo el Pixoo-SlingBag');
+      const port = await navigator.serial.requestPort({ filters: [{ bluetoothServiceClassId: SPP }] });
+      if (!await pxOpen(port)) {
+        if (port.forget) await port.forget();
+        setStatus('Ese dispositivo no respondió como un Pixoo. Intenta otra vez', 'err');
+        return;
+      }
+    }
+    pxAsk = false;
     $('conPixoo').textContent = 'Pixoo: desconectar'; $('btnPower').disabled = false;
     setStatus('Pixoo conectado', 'on'); log('Pixoo conectado');
   } catch (e) {
-    if (e.name === 'NotFoundError') setStatus('Sin conectar');
-    else { setStatus('Pixoo: ' + e.message, 'err'); log('Error: ' + e.message); }
-  }
+    if (e.name === 'NotFoundError') { pxAsk = false; setStatus('Sin conectar'); }
+    else { pxAsk = true; setStatus('Pixoo: ' + e.message, 'err'); log('Error: ' + e.message); }
+  } finally { pxBusy = false; }
 }
 $('conPixoo').onclick = () => { if (pxPort) { stopLive(); pxDisconnect(); setStatus('Pixoo desconectado'); } else pxConnect(); };
 

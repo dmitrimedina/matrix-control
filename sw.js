@@ -1,6 +1,6 @@
 // Matrix Control service worker: makes the app installable and lets it open without internet.
 // Pages: network first (so updates arrive right away), cache as fallback. Everything else: cache first.
-const CACHE = 'matrix-control-v2';
+const CACHE = 'matrix-control-v3';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './icon-maskable-192.png', './icon-maskable-512.png'];
 
 self.addEventListener('install', e => {
