@@ -240,12 +240,12 @@ details summary { cursor: pointer; color: var(--muted); }
     </div>
     <label class="check"><input type="checkbox" id="storyLoop"> Repetir en la pantalla</label>
     <button class="primary" id="btnPlayStory" style="width:100%">Reproducir completa (en vivo)</button>
-    <button id="btnSaveStory" style="width:100%">Guardar versión corta en la pantalla</button>
+    <button id="btnSaveStory" style="width:100%">Guardar historia en la pantalla</button>
     <div class="row" id="storyMineRow" hidden style="width:100%">
       <button class="grow" id="btnEditStory">Editar</button>
       <button class="grow danger" id="btnDelStory">Borrar</button>
     </div>
-    <p class="hint"><b>Completa:</b> se transmite desde el celular; deja esta página abierta (la pantalla del celular no se apagará sola). <b>Versión corta:</b> guarda en la pantalla 10 cuadros con movimiento (8 segundos por vuelta) que siguen pasando aunque cierres la página o te alejes.</p>
+    <p class="hint"><b>Completa:</b> se transmite desde el celular; deja esta página abierta (la pantalla del celular no se apagará sola). <b>Guardar:</b> la Matrix recibe una versión corta (10 cuadros, 8 segundos) y el Pixoo la historia entera en hasta 120 cuadros. Siguen pasando aunque cierres la página o te alejes.</p>
   </div>
   <h2>Aventura</h2>
   <div class="story-list" id="listAdv"></div>
@@ -355,7 +355,7 @@ details summary { cursor: pointer; color: var(--muted); }
       <button class="grow" id="btnLiveImg">En vivo</button>
       <button class="grow" id="btnSaveImg">Guardar en galería</button>
     </div>
-    <p class="hint">Un GIF se guarda en la pantalla como animación de hasta 10 cuadros en la Matrix y 60 en el Pixoo y sigue aunque cierres la página. "En vivo" reproduce todos los cuadros mientras la página siga abierta.</p>
+    <p class="hint">Un GIF se guarda en la pantalla como animación de hasta 10 cuadros en la Matrix y 120 en el Pixoo y sigue aunque cierres la página. "En vivo" reproduce todos los cuadros mientras la página siga abierta.</p>
   </div>
 </section>
 
@@ -614,8 +614,8 @@ function pxRGB(rgba) {
 async function pxShow(frames, ms) {
   const n = frames.length;
   if (n === 1) return pxSend(0x44, [0, 0x0A, 0x0A, 4, ...pxPicture(pxRGB(frames[0]), 0)]);
-  const picked = n <= 60 ? frames : Array.from({ length: 60 }, (_, i) => frames[Math.floor(i * n / 60)]);
-  const each = Math.max(20, Math.min(60000, Math.round(n <= 60 ? ms : ms * n / 60)));
+  const picked = n <= 120 ? frames : Array.from({ length: 120 }, (_, i) => frames[Math.floor(i * n / 120)]);
+  const each = Math.max(20, Math.min(60000, Math.round(n <= 120 ? ms : ms * n / 120)));
   let data = [];
   for (const step of [1, 17, 51, 85]) { // baja la precisión de color hasta que quepa
     data = picked.flatMap(f => pxPicture(pxRGB(f).map(v => Math.min(255, Math.round(v / step) * step)), each));
@@ -766,7 +766,7 @@ async function sendRGBA(rgba, save = false) {
   setStatus(`Enviado en ${Math.round(performance.now() - t0)} ms`, 'on');
 }
 // dur = ms per frame of the source animation; slotMs = how long each of the 8 device slots should show
-async function sendFrames(frames, save, dur = 100, slotMsOverride = 0) {
+async function sendFrames(frames, save, dur = 100, slotMsOverride = 0, long = null) {
   if (frames.length === 1) return sendRGBA(frames[0], save);
   const n = frames.length, pick = [];
   if (n <= MAX_SLOTS) { const reps = Math.floor(MAX_SLOTS / n); for (let r = 0; r < reps; r++) pick.push(...frames); }
@@ -778,7 +778,7 @@ async function sendFrames(frames, save, dur = 100, slotMsOverride = 0) {
   const t0 = performance.now();
   await Promise.all([
     chr && job(() => seqSlideshow(pick.map(toDevice), speed)),
-    pxPort && pxJob(() => pxShow(frames, chosen || slotMsOverride || dur))
+    pxPort && pxJob(() => long ? pxShow(long.frames, long.ms) : pxShow(frames, chosen || slotMsOverride || dur))
   ]);
   setStatus(`Animación guardada en ${((performance.now() - t0) / 1000).toFixed(1)} s`, 'on');
 }
@@ -1636,8 +1636,14 @@ $('btnSaveStory').onclick = guard(async () => {
     for (const t of [t0, t0 + step]) frames.push(new Uint8ClampedArray(storyFrame(st, Math.min(sc.start + sc.ms - 1, t))));
   }
   while (frames.length < MAX_SLOTS) frames.push(...frames.slice(0, MAX_SLOTS - frames.length));
-  await sendFrames(frames, false, 0, 800);
-  toast('Guardada en la pantalla (8 s): sigue aunque cierres la página');
+  // Pixoo: la historia completa, con hasta 120 cuadros repartidos a su ritmo real
+  const n = Math.max(2, Math.min(120, Math.ceil(st.total / 100)));
+  const long = {
+    frames: Array.from({ length: n }, (_, i) => new Uint8ClampedArray(storyFrame(st, Math.floor(i * st.total / n)))),
+    ms: Math.min(65535, Math.round(st.total / n))
+  };
+  await sendFrames(frames, false, 0, 800, long);
+  toast('Historia guardada: sigue aunque cierres la página');
 });
 $('btnEditStory').onclick = () => {
   const def = CUSTOM.find(d => d.id === curStory.id); if (!def) return;
