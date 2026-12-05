@@ -72,7 +72,7 @@ h2 { font: 400 12px/1 var(--font-display); letter-spacing: .08em; color: var(--m
 
 .banner { margin-top: 14px; padding: 12px 14px; border: 1px solid var(--bad); border-radius: 10px; background: color-mix(in srgb, var(--bad) 10%, transparent); }
 
-nav { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 5px; margin: 16px 0 12px; }
+nav { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px; margin: 16px 0 12px; }
 @media (max-width: 520px) { nav { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 nav button { min-width: 0; font-size: 13.5px; padding-inline: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 nav button[aria-selected="true"] { background: var(--fg); color: var(--bg); border-color: var(--fg); font-weight: 600; }
@@ -175,7 +175,8 @@ details summary { cursor: pointer; color: var(--muted); }
     <h1>Matrix Control</h1>
     <div class="status" id="status"><span class="dot"></span><span id="statusText">Sin conectar</span></div>
     <div class="head-actions">
-      <button class="primary" id="btnConnect">Conectar</button>
+      <button class="primary" id="btnConnect">Matrix: conectar</button>
+      <button id="conPixoo">Pixoo: conectar</button>
       <button id="btnPower" disabled>Apagar</button>
     </div>
   </div>
@@ -192,6 +193,7 @@ details summary { cursor: pointer; color: var(--muted); }
   <button role="tab" data-tab="draw" aria-selected="false">Dibujar</button>
   <button role="tab" data-tab="text" aria-selected="false">Texto</button>
   <button role="tab" data-tab="set" aria-selected="false">Ajustes</button>
+  <button role="tab" data-tab="pix" aria-selected="false">Pixoo</button>
 </nav>
 
 <!-- GALLERY -->
@@ -353,7 +355,7 @@ details summary { cursor: pointer; color: var(--muted); }
       <button class="grow" id="btnLiveImg">En vivo</button>
       <button class="grow" id="btnSaveImg">Guardar en galería</button>
     </div>
-    <p class="hint">Un GIF se guarda en la pantalla como animación de hasta 10 cuadros (el límite de la pantalla) y sigue aunque cierres la página. "En vivo" reproduce todos los cuadros mientras la página siga abierta.</p>
+    <p class="hint">Un GIF se guarda en la pantalla como animación de hasta 10 cuadros en la Matrix y 60 en el Pixoo y sigue aunque cierres la página. "En vivo" reproduce todos los cuadros mientras la página siga abierta.</p>
   </div>
 </section>
 
@@ -457,6 +459,28 @@ details summary { cursor: pointer; color: var(--muted); }
   </div>
 </section>
 
+<section class="panel" id="tab-pix" hidden>
+  <div class="card">
+    <p class="hint">Estas funciones solo existen en el Pixoo. Antes de conectarlo, emparéjalo en los ajustes de Bluetooth del teléfono.</p>
+    <h2>Reloj</h2>
+    <div class="row">
+      <select id="pxStyle" class="grow"><option value="0">Pantalla completa</option><option value="1">Arcoíris</option><option value="2">Con marco</option><option value="3">Analógico cuadrado</option><option value="4">Negativo</option><option value="5">Analógico redondo</option></select>
+      <label class="check"><input type="checkbox" id="px24" checked> 24 h</label>
+      <input type="color" id="pxClockColor" value="#00ffff"><button id="pxClock">Mostrar</button>
+    </div>
+    <h2>Luz</h2>
+    <div class="row"><input type="color" id="pxLightColor" value="#ff8800"><button id="pxLight">Encender luz</button></div>
+    <h2>Visualizador de sonido</h2>
+    <div class="row"><input type="text" id="pxVis" value="0" inputmode="numeric" style="width:80px"><button id="pxVisBtn">Mostrar (0-11)</button></div>
+    <h2>Cuenta atrás</h2>
+    <div class="row"><input type="text" id="pxMin" value="1" style="width:70px">min <input type="text" id="pxSec" value="0" style="width:70px">s<button id="pxCdOn">Iniciar</button><button id="pxCdOff">Parar</button></div>
+    <h2>Marcador</h2>
+    <div class="row">Rojo <input type="text" id="pxRed" value="0" style="width:70px">Azul <input type="text" id="pxBlue" value="0" style="width:70px"><button id="pxScore">Mostrar</button></div>
+    <h2>Medidor de ruido</h2>
+    <div class="row"><button id="pxNoiseOn">Encender</button><button id="pxNoiseOff">Apagar</button></div>
+  </div>
+</section>
+
 <div class="toast" id="toast" hidden></div>
 
 <script>
@@ -529,7 +553,7 @@ async function connect() {
       n.addEventListener('characteristicvaluechanged', e => log('← ' + hex(new Uint8Array(e.target.value.buffer))));
     } catch (e) { log('Sin notificaciones: ' + e.message); }
     setStatus('Conectado a ' + (device.name || 'pantalla'), 'on');
-    $('btnConnect').textContent = 'Desconectar'; $('btnPower').disabled = false;
+    $('btnConnect').textContent = 'Matrix: desconectar'; $('btnPower').disabled = false;
     log('Conectado');
   } catch (e) {
     if (e.name === 'NotFoundError') setStatus('Sin conectar');
@@ -537,19 +561,101 @@ async function connect() {
   }
 }
 function onDisconnect() {
-  chr = null; stopLive();
+  chr = null; if (!pxPort) stopLive();
   setStatus('Desconectado', 'err');
-  $('btnConnect').textContent = 'Conectar'; $('btnPower').disabled = true;
+  $('btnConnect').textContent = 'Matrix: conectar'; $('btnPower').disabled = !pxPort;
   log('Desconectado');
 }
 $('btnConnect').onclick = () => { if (device && device.gatt.connected) { stopLive(); device.gatt.disconnect(); } else connect(); };
 function guard(fn) {
   return async (...a) => {
-    if (!chr) { setStatus('Conéctate primero', 'err'); toast('Primero toca Conectar'); return; }
+    if (!anyOn()) { setStatus('Conéctate primero', 'err'); toast('Primero conecta una pantalla'); return; }
     try { await fn(...a); }
     catch (e) { log('Error: ' + e.message); setStatus('Error al enviar: ' + e.message, 'err'); }
   };
 }
+
+/* ================= Pixoo (Bluetooth clásico por Web Serial) ================= */
+const SPP = '00001101-0000-1000-8000-00805f9b34fb';
+let pxPort = null, pxWriter = null, pxReader = null, pxChain = Promise.resolve();
+const anyOn = () => !!chr || !!pxPort;
+function pxJob(fn) { const p = pxChain.then(fn); pxChain = p.catch(() => {}); return p; }
+function pxPacket(cmd, data = []) {
+  const len = data.length + 3, out = new Uint8Array(data.length + 7);
+  out.set([1, len & 255, len >> 8, cmd]); out.set(data, 4);
+  let sum = 0; for (let i = 1; i < data.length + 4; i++) sum += out[i];
+  out.set([sum & 255, (sum >> 8) & 255, 2], data.length + 4);
+  return out;
+}
+async function pxSend(cmd, data) {
+  if (!pxWriter) throw new Error('Pixoo sin conectar');
+  const bytes = pxPacket(cmd, data);
+  if ($('logWrites').checked) log('Pixoo → ' + hex(bytes));
+  await pxWriter.write(bytes);
+  await sleep(60);
+}
+function pxPicture(rgb, ms) {
+  const palette = new Map(), colors = [], index = [];
+  for (let i = 0; i < 768; i += 3) {
+    const key = rgb[i] << 16 | rgb[i + 1] << 8 | rgb[i + 2];
+    if (!palette.has(key)) { palette.set(key, palette.size); colors.push(rgb[i], rgb[i + 1], rgb[i + 2]); }
+    index.push(palette.get(key));
+  }
+  const bits = Math.max(1, Math.ceil(Math.log2(palette.size))), pixels = new Uint8Array(32 * bits);
+  index.forEach((v, n) => { for (let b = 0; b < bits; b++) if (v >> b & 1) pixels[(n * bits + b) >> 3] |= 1 << ((n * bits + b) & 7); });
+  const len = 7 + colors.length + pixels.length;
+  return [0xAA, len & 255, len >> 8, ms & 255, ms >> 8, 0, palette.size & 255, ...colors, ...pixels];
+}
+function pxRGB(rgba) {
+  const out = new Uint8Array(768);
+  for (let i = 0; i < 256; i++) for (let c = 0; c < 3; c++) out[i * 3 + c] = Math.round(rgba[i * 4 + c] * rgba[i * 4 + 3] / 255);
+  return out;
+}
+async function pxShow(frames, ms) {
+  const n = frames.length;
+  if (n === 1) return pxSend(0x44, [0, 0x0A, 0x0A, 4, ...pxPicture(pxRGB(frames[0]), 0)]);
+  const picked = n <= 60 ? frames : Array.from({ length: 60 }, (_, i) => frames[Math.floor(i * n / 60)]);
+  const each = Math.max(20, Math.min(60000, Math.round(n <= 60 ? ms : ms * n / 60)));
+  let data = [];
+  for (const step of [1, 17, 51, 85]) { // baja la precisión de color hasta que quepa
+    data = picked.flatMap(f => pxPicture(pxRGB(f).map(v => Math.min(255, Math.round(v / step) * step)), each));
+    if (data.length <= 51200) break;
+  }
+  for (let i = 0; i * 200 < data.length; i++) await pxSend(0x49, [data.length & 255, data.length >> 8, i, ...data.slice(i * 200, i * 200 + 200)]);
+}
+function pxClosed() {
+  pxPort = pxWriter = pxReader = null;
+  if (!chr) stopLive();
+  $('conPixoo').textContent = 'Pixoo: conectar'; $('btnPower').disabled = !chr;
+  log('Pixoo desconectado');
+}
+async function pxDisconnect() {
+  const port = pxPort, reader = pxReader, writer = pxWriter;
+  if (!port) return;
+  pxClosed();
+  try { await reader.cancel(); } catch {}
+  try { reader.releaseLock(); writer.releaseLock(); await port.close(); } catch (e) { log('Pixoo: ' + e.message); }
+}
+async function pxConnect() {
+  if (!navigator.serial) { setStatus('Este navegador no puede conectar el Pixoo. Usa Chrome actualizado.', 'err'); return; }
+  try {
+    setStatus('Buscando Pixoo…');
+    const port = await navigator.serial.requestPort({ filters: [{ bluetoothServiceClassId: SPP }] });
+    await port.open({ baudRate: 115200 });
+    pxPort = port; pxWriter = port.writable.getWriter(); pxReader = port.readable.getReader();
+    const reader = pxReader;
+    (async () => { // vacía las respuestas y detecta la desconexión
+      try { for (;;) { const { done } = await reader.read(); if (done) break; } } catch {}
+      if (pxReader === reader) { pxDisconnect(); setStatus('Pixoo desconectado', 'err'); }
+    })();
+    $('conPixoo').textContent = 'Pixoo: desconectar'; $('btnPower').disabled = false;
+    setStatus('Pixoo conectado', 'on'); log('Pixoo conectado');
+  } catch (e) {
+    if (e.name === 'NotFoundError') setStatus('Sin conectar');
+    else { setStatus('Pixoo: ' + e.message, 'err'); log('Error: ' + e.message); }
+  }
+}
+$('conPixoo').onclick = () => { if (pxPort) { stopLive(); pxDisconnect(); setStatus('Pixoo desconectado'); } else pxConnect(); };
 
 /* ================= device pixel pipeline ================= */
 function toDevice(rgba) {
@@ -604,10 +710,14 @@ async function seqSlideshow(frames, speed = 60) {
   await w([0x00, 0x11, 0xF2]); await sleep(50);
   await w([0x00, 0x12]); await sleep(50);
 }
+const showStill = (rgba, save) => Promise.all([
+  chr && job(() => seqStatic(toDevice(rgba), save)),
+  pxPort && pxJob(() => pxShow([rgba], 0))
+]);
 async function sendRGBA(rgba, save = false) {
   showPreview(rgba);
   const t0 = performance.now();
-  await job(() => seqStatic(toDevice(rgba), save));
+  await showStill(rgba, save);
   setStatus(`Enviado en ${Math.round(performance.now() - t0)} ms`, 'on');
 }
 // dur = ms per frame of the source animation; slotMs = how long each of the 8 device slots should show
@@ -616,14 +726,16 @@ async function sendFrames(frames, save, dur = 100, slotMsOverride = 0) {
   const n = frames.length, pick = [];
   if (n <= MAX_SLOTS) { const reps = Math.floor(MAX_SLOTS / n); for (let r = 0; r < reps; r++) pick.push(...frames); }
   else for (let i = 0; i < MAX_SLOTS; i++) pick.push(frames[Math.floor(i * n / MAX_SLOTS)]);
-  let slotMs = slotMsOverride || (n <= MAX_SLOTS ? dur : dur * n / MAX_SLOTS);
-  if (!slotMsOverride && S.animSpeed !== 'auto') slotMs = +S.animSpeed;
-  const speed = msToSpeed(slotMs);
+  const chosen = !slotMsOverride && S.animSpeed !== 'auto' ? +S.animSpeed : 0;
+  const speed = msToSpeed(chosen || slotMsOverride || (n <= MAX_SLOTS ? dur : dur * n / MAX_SLOTS));
   showPreview(pick[0]);
-  setStatus('Guardando animación en la pantalla…', 'on');
+  setStatus('Guardando animación…', 'on');
   const t0 = performance.now();
-  await job(() => seqSlideshow(pick.map(toDevice), speed));
-  setStatus(`Animación guardada (${(speedToMs(speed) / 1000).toFixed(2)} s por cuadro) en ${((performance.now() - t0) / 1000).toFixed(1)} s`, 'on');
+  await Promise.all([
+    chr && job(() => seqSlideshow(pick.map(toDevice), speed)),
+    pxPort && pxJob(() => pxShow(frames, chosen || slotMsOverride || dur))
+  ]);
+  setStatus(`Animación guardada en ${((performance.now() - t0) / 1000).toFixed(1)} s`, 'on');
 }
 
 /* ================= live streaming ================= */
@@ -643,20 +755,20 @@ function stopLive() {
 async function startLive(btn, nextFrame) {
   if (liveBtn === btn) { stopLive(); return; }
   stopLive();
-  if (!chr) { setStatus('Conéctate primero', 'err'); toast('Primero toca Conectar'); return; }
+  if (!anyOn()) { setStatus('Conéctate primero', 'err'); toast('Primero conecta una pantalla'); return; }
   const my = ++liveToken; liveBtn = btn;
   btn.dataset.label = btn.dataset.label || btn.textContent;
   btn.classList.add('live-on'); btn.textContent = 'Detener';
   keepAwake(true);
   const tStart = performance.now();
   try {
-    while (my === liveToken && chr) {
+    while (my === liveToken && anyOn()) {
       const nf = nextFrame(performance.now() - tStart);
       if (!nf) { stopLive(); setStatus('Historia terminada', 'on'); break; }
       const { rgba, ms } = nf;
       const t0 = performance.now();
       showPreview(rgba);
-      await job(() => seqStatic(toDevice(rgba), false));
+      await showStill(rgba, false);
       const rest = ms - (performance.now() - t0);
       if (rest > 0) await sleep(rest);
     }
@@ -1866,7 +1978,7 @@ function paint(e) {
 }
 grid.addEventListener('pointerdown', e => { painting = true; grid.setPointerCapture(e.pointerId); paint(e); });
 grid.addEventListener('pointermove', e => { if (painting && tool !== 'fill') paint(e); });
-const endStroke = () => { if (!painting) return; painting = false; if ($('autoSend').checked && chr) queueDrawSend(); };
+const endStroke = () => { if (!painting) return; painting = false; if ($('autoSend').checked && anyOn()) queueDrawSend(); };
 grid.addEventListener('pointerup', endStroke); grid.addEventListener('pointercancel', endStroke);
 let drawSending = false, drawPending = false;
 async function queueDrawSend() {
@@ -1948,9 +2060,37 @@ $('gamma').checked = S.gamma; $('gamma').onchange = e => { S.gamma = e.target.ch
 $('mirror').checked = S.mirror; $('mirror').onchange = e => { S.mirror = e.target.checked; saveS(); };
 $('rotate').value = S.rotate; $('rotate').onchange = e => { S.rotate = +e.target.value; saveS(); };
 $('animSpeed').value = S.animSpeed; $('animSpeed').onchange = e => { S.animSpeed = e.target.value; saveS(); };
-$('btnOn').onclick = guard(async () => { await job(() => w([0xFF, 0x01])); powered = true; $('btnPower').textContent = 'Apagar'; });
-$('btnOff').onclick = guard(async () => { stopLive(); await job(() => w([0xFF, 0x00])); powered = false; $('btnPower').textContent = 'Encender'; });
-$('btnPower').onclick = () => (powered ? $('btnOff') : $('btnOn')).click();
+const setPower = on => guard(async () => {
+  if (!on) stopLive();
+  await Promise.all([
+    chr && job(() => w([0xFF, on ? 1 : 0])),
+    pxPort && pxJob(() => pxSend(0x74, [on ? S.bright : 0])) // el Pixoo se apaga con brillo 0
+  ]);
+  powered = on; $('btnPower').textContent = on ? 'Apagar' : 'Encender';
+})();
+$('btnOn').onclick = () => setPower(true);
+$('btnOff').onclick = () => setPower(false);
+$('btnPower').onclick = () => setPower(!powered);
+$('bright').addEventListener('change', () => { if (pxPort) pxJob(() => pxSend(0x74, [S.bright])).catch(e => setStatus(e.message, 'err')); });
+const px = (...packets) => guard(async () => {
+  stopLive();
+  await pxJob(async () => { for (const [cmd, data] of packets) await pxSend(cmd, data); });
+  setStatus('Enviado al Pixoo', 'on');
+})();
+const num = (id, max) => Math.max(0, Math.min(max, parseInt($(id).value, 10) || 0));
+$('pxClock').onclick = () => {
+  const d = new Date(), y = d.getFullYear();
+  px([0x18, [y % 100, Math.floor(y / 100), d.getMonth() + 1, d.getDate(), d.getHours(), d.getMinutes(), d.getSeconds(), d.getDay()]],
+     [0x45, [0, +$('px24').checked, +$('pxStyle').value, 1, 0, 0, 0, ...hexToRgb($('pxClockColor').value)]]);
+};
+$('pxLight').onclick = () => px([0x45, [1, ...hexToRgb($('pxLightColor').value), S.bright, 0, 1, 0, 0, 0]]);
+$('pxVisBtn').onclick = () => px([0x45, [4, num('pxVis', 11)]]);
+const countdown = on => px([0x72, [3, on, num('pxMin', 99), num('pxSec', 59)]]);
+$('pxCdOn').onclick = () => countdown(1);
+$('pxCdOff').onclick = () => countdown(0);
+$('pxScore').onclick = () => { const r = num('pxRed', 999), b = num('pxBlue', 999); px([0x45, [6, 0, r & 255, r >> 8, b & 255, b >> 8]]); };
+$('pxNoiseOn').onclick = () => px([0x72, [2, 1]]);
+$('pxNoiseOff').onclick = () => px([0x72, [2, 2]]);
 $('btnReset').onclick = guard(async () => { stopLive(); await job(() => w([0x00, 0x15])); setStatus('Memoria reiniciada', 'on'); });
 $('btnTest').onclick = guard(async () => {
   stopLive();
@@ -1987,7 +2127,7 @@ showPreview(items[0].frames[0]);
 if (/[?&]debug/.test(location.search)) window.__mxc = { storyFrame, STORIES, STORY_BY_ID };
 if (!navigator.bluetooth) $('noBt').hidden = false;
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
-window.addEventListener('pagehide', () => { try { device && device.gatt.disconnect(); } catch {} });
+window.addEventListener('pagehide', () => { try { device && device.gatt.disconnect(); } catch {} pxDisconnect(); });
 })();
 </script>
 </body>
